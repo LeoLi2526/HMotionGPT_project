@@ -16,6 +16,7 @@ import time
 import uuid
 
 import sichiray_capture
+import sichiray_hex
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_ROOT = PROJECT_ROOT / "data" / "episodes"
@@ -44,7 +45,7 @@ def read_json(path):
 
 
 def stamp():
-    return {"host_utc_ns": time.time_ns(), "host_monotonic_ns": time.monotonic_ns()}
+    return {"host_utc_ns": time.time_ns(), "host_monotonic_ns": time.perf_counter_ns()}
 
 
 def create_episode_directory(root, ids):
@@ -71,6 +72,7 @@ def create(args):
         "created": stamp(), "device_clock_source": dict.fromkeys(
             ("armband", "camera", "ring", "fingertip_force"), "unknown"),
         "clock_reference": {"master": "acquisition_pc", "timeline": "host_monotonic_ns",
+                            "clock": time.get_clock_info("perf_counter").implementation,
                             "scope": "same host and boot", "wall_clock": "host_utc_ns",
                             "origin_semantics": "recording start, not episode creation"},
         "synchronization": "unverified",
@@ -217,6 +219,31 @@ def derive(args):
     starts = [chunk["offset"] for chunk in chunks]
     directory = episode / "derived" / identifier(args.derive_id)
     directory.mkdir(parents=True, exist_ok=False)
+    raw_bytes = raw_path.read_bytes()
+    frames = sichiray_hex.packets(raw_bytes)
+    if sichiray_hex.recognized(frames):
+        invalid, fragments, segments = sichiray_hex.decode(raw_bytes, frames, chunks, starts, directory)
+        qc = ["synchronization_unverified", "packet_anchor_unverified", "uint8_units_unverified"]
+        if invalid:
+            qc.append("hex_discontinuity_or_mixed_format")
+        if fragments:
+            qc.append("fragments_present")
+        if result.get("exit_code") != 0 or metadata.get("status") != "completed":
+            qc.append("capture_incomplete")
+        report = dict(schema_version=1, capture_id=args.capture_id, derive_id=args.derive_id,
+                      source=str(source.relative_to(episode)), serial_raw_sha256=raw_hash,
+                      receive_chunks_sha256=sha256(chunk_path), wire_format="sichiray_hex98",
+                      packets=len(frames), clock_segments=segments, valid_rows=len(frames)*10,
+                      column_width_counts={8:len(frames)*10}, mode_changes=[],
+                      invalid_line_count=len(invalid), fragment_count=len(fragments), qc_flags=qc,
+                      device_clock_source="packet_counter_candidate_ms", synchronization="unverified",
+                      time_semantics="packet last-byte host receipt shared by 10 candidate samples",
+                      monotonic_scope="same host and boot only")
+        write_new_json(directory / "invalid_lines.json", invalid)
+        write_new_json(directory / "fragments.json", fragments)
+        write_new_json(directory / "qc.json", report)
+        return {"derived": str(directory), **report}
+    del raw_bytes
     fields = ["row_index", "raw_offset", "raw_bytes", "column_count", "first_chunk_index",
               "completion_chunk_index", "host_receive_completion_utc_ns",
               "host_receive_completion_monotonic_ns", "device_time_ns", "device_clock_source",

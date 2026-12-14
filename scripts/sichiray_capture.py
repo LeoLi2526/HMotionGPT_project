@@ -74,6 +74,7 @@ def capture(args):
         "schema_version": 1,
         "device": "Sichiray 8-channel forearm EMG armband (hardware version unverified)",
         "transport": "serial_read_only",
+        "clock": time.get_clock_info("perf_counter").implementation,
         "port": args.port,
         "baud": args.baud,
         "serial_settings": "8N1, flow control off, no application data transmitted",
@@ -110,7 +111,7 @@ def capture(args):
             while time.monotonic() < deadline:
                 available = port.in_waiting
                 data = port.read(max(1, min(available, 65536)))
-                monotonic_ns = time.monotonic_ns()
+                monotonic_ns = time.perf_counter_ns()
                 utc_ns = time.time_ns()
                 if not data:
                     continue

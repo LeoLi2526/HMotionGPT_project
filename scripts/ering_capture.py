@@ -94,7 +94,7 @@ class Link:
         self.fail(ConnectionError("eRing disconnected; incomplete replay page is not committed"))
 
     def notification(self, _characteristic, data):
-        utc, mono = time.time_ns(), time.monotonic_ns()
+        utc, mono = time.time_ns(), time.perf_counter_ns()
         try:
             self.recorder.notification(bytes(data), utc, mono)
             raw = self.assembler.feed(bytes(data))
@@ -152,7 +152,7 @@ class Link:
             raw = protocol.encode_request(message_type, payload, request_id=rid)
             self.frame_id = (self.frame_id + 1) & 0xFFFF
             self.recorder.event("request", request_id=rid, type=message_type, raw_hex=raw.hex(),
-                                host_utc_ns=time.time_ns(), host_monotonic_ns=time.monotonic_ns())
+                                host_utc_ns=time.time_ns(), host_monotonic_ns=time.perf_counter_ns())
             try:
                 # MTU23-compatible writes. Await each write; GATT success is not command success.
                 async with asyncio.timeout(self.timeout):
@@ -174,7 +174,7 @@ class Link:
                 self.pending = None
 
     async def synchronize(self):
-        utc0, mono0 = time.time_ns(), time.monotonic_ns()
+        utc0, mono0 = time.time_ns(), time.perf_counter_ns()
         response = await self.request(0x02, struct.pack("<QQ", utc0 // 1000, mono0 // 1000))
         fields = response["decoded"]
         record = {"capture_id": response["capture_id"], "request_id": response["request_id"],
@@ -279,14 +279,14 @@ async def collect(client, recorder, seconds, replay_pages=0, timeout=10, disconn
             raise TimeoutError("Live window expired during reconnection")
         await link.set_live(True)
         live = True
-        recorder.event("live_window_start", host_utc_ns=time.time_ns(), host_monotonic_ns=time.monotonic_ns())
+        recorder.event("live_window_start", host_utc_ns=time.time_ns(), host_monotonic_ns=time.perf_counter_ns())
         if window:
             await window.observe(link)
         else:
             await link.observe(seconds)
         await link.set_live(False)
         live = False
-        recorder.event("live_window_end", host_utc_ns=time.time_ns(), host_monotonic_ns=time.monotonic_ns())
+        recorder.event("live_window_end", host_utc_ns=time.time_ns(), host_monotonic_ns=time.perf_counter_ns())
         await link.synchronize()
         await link.request(0x05)
         await link.request(0x30)
@@ -331,6 +331,7 @@ async def capture(directory, address, seconds, replay_pages=0, timeout=10, pair=
     recorder = Recorder(Path(directory), {"transport": "ble", "address": address,
                          "requested_live_seconds": seconds, "replay_page_limit": replay_pages,
                          "software": software_identity(), "max_retries": retries,
+                         "clock": time.get_clock_info("perf_counter").implementation,
                          "hardware_validation": "capture_attempt_not_acceptance"})
     error = None
     try:

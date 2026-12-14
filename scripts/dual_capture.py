@@ -46,6 +46,29 @@ def process_episode(episode, arm_id, ring_id, derive_id, origin_ns, origin_utc_n
             result['timeline'] = build_timeline(episode / 'derived' / derive_id / 'rows.csv',
                 episode / 'ring_derived' / derive_id / 'imu.csv', out / 'timeline', origin_ns,
                 origin_utc_ns=origin_utc_ns)
+            if result['armband'].get('wire_format') == 'sichiray_hex98':
+                from pc_time_map import build
+                try:
+                    run = session.read_json(episode / 'dual_run' / 'request.json')
+                    clock = run.get('clock')
+                    arm_meta = session.capture_source(episode, arm_id)[1]
+                    if (not clock or clock != arm_meta.get('clock')
+                            or clock != ring_meta['metadata'].get('clock')
+                            or origin_ns != run['origin']['host_monotonic_ns']):
+                        raise ValueError('inconsistent PC clock provenance')
+                    if (result['armband']['invalid_line_count'] or result['recovery'].get('imu_boundaries')
+                            or 'capture_incomplete' in result['armband']['qc_flags']
+                            or result['recovery'].get('segments', 1) != 1
+                            or not result['ring'].get('raw_verified') or result['ring']['exit_code']
+                            or result['ring']['invalid_frames'] or result['ring']['conflicting_keys']
+                            or 'device_reported_gap' in result['ring'].get('qc_flags', [])):
+                        raise ValueError('interrupted or invalid stream; mapping withheld')
+                    result['pc_map'] = build(episode / 'derived' / derive_id,
+                        episode / 'ring_derived' / derive_id / 'imu.csv',
+                        episode / 'ring_captures' / ring_id / 'events.jsonl', out / 'pc_map',
+                        origin_ns, clock)
+                except ValueError as exc:
+                    result['pc_map'] = {'status': 'withheld', 'reason': str(exc)}
     except Exception as exc:
         result['errors'].append(f'processing: {type(exc).__name__}: {exc}')
     session.write_new_json(out / 'processing.json', result)
@@ -105,6 +128,8 @@ def supervise(commands, directory, timeout, keep_arm=False):
 def quality_issues(processing, requested_seconds):
     issues = list(processing.get('errors', []))
     arm, ring = processing.get('armband', {}), processing.get('ring', {})
+    if processing.get('pc_map', {}).get('status') == 'withheld':
+        issues.append('PC clock mapping withheld: ' + processing['pc_map']['reason'])
     # Derive returns the QC report, not a sample-synchronization certificate.
     if not arm.get('valid_rows') or set(map(str, arm.get('column_width_counts', {}))) != {'8'}:
         issues.append('armband must contain eight-column rows only')
@@ -148,6 +173,8 @@ def record(args):
     origin = session.stamp()
     request = {'schema_version': 1, 'origin': origin, 'requested_seconds': args.seconds,
                'max_ring_retries': getattr(args, 'retries', 3),
+               'clock': time.get_clock_info('perf_counter').implementation,
+               'clock_resolution_s': time.get_clock_info('perf_counter').resolution,
                'startup_allowance_seconds': args.startup_allowance,
                'monotonic_scope': 'one orchestrator, one host and boot',
                'synchronization': 'unverified', 'timing_error_ms': None,

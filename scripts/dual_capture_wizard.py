@@ -27,7 +27,7 @@ def choose(label, values):
 
 
 def main():
-    print('臂环 + 戒指工程采集\n请让厂商软件断开设备；保持臂环为8列文本模式。')
+    print('臂环 + 戒指工程采集\n请让厂商软件断开设备。臂环开机后不双击，优先采 HEX。兼容八列文本。')
     print('按电脑接收时间整理两路数据；尚未验证设备采样同步精度。\n')
     port = choose('选择臂环接收器（通常为 USB-SERIAL CH340）',
                   [(f'{p.device}: {p.description}', p.device) for p in list_ports.comports()])

@@ -1,8 +1,9 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 17
+revision: 18
 updated_on: 2026-12-15
 source:
+  - knowledge_base/devices/pc_sync_2026-12-15.md
   - 2026-12-15 用户确认戒指最高 200 Hz，力传感器可设为 200 Hz。五通道同时开启的逐通道有效速率待实测
   - 2026-12-15 用户指定平台全部数据统一以采集电脑的时间戳为基准
   - 2026-12-15 用户改用 DJI Osmo Nano 拍摄手部实际动作，取代手机方案
@@ -33,6 +34,7 @@ data_path:
   recording_architecture: 传感器可分别记录，Osmo Nano 独立录像后按试次导入原片；统一重放不要求同一主机
   clock_reference:
     master: acquisition_pc
+    implementation: time.perf_counter_ns，实测主机使用 QPC。禁止与旧 GetTickCount64 试次的裸计数相减
     timeline: host_monotonic_ns
     origin: 试次启动时采集电脑的单调时钟与 UTC 时间配对记录，试次相对时间从此处起算
     scope: 同一台电脑、同一次开机。跨主机或重启后分段重新映射，跨会话用 UTC 定位
@@ -41,14 +43,14 @@ data_path:
     ring:
       signal: 手指运动 IMU
       device: 自制eRing（用户提供nRF54L15/ICM45686硬件说明和BLE v2协议）
-      hardware_status: 2026-12-15 换板后固件 2.1.14，已验证一次受控断连后恢复并标记缺口。佩戴稳定性、量程和轴向待复核
+      hardware_status: 固件 2.1.14。两次右手翻掌试采，第一轮陀螺仪触顶，第二轮未触顶。后续断连报警与重测待实现
       rate_capability_status: 用户确认最高 200 Hz。新板配置 200 Hz，标称周期 5000 微秒，近距离 T008 批首时间估计约 199.94 Hz，批内样本时间按周期重建
     armband:
       signal: 前臂 8 通道 EMG
       auxiliary_signal: 前臂 6 轴惯性
       device: 思知瑞 8 通道肌电臂环，用户指认对应 1.0 上位机教程
-      rate_capability_status: 厂商标称 HEX 模式每通道 500 Hz，短段结构吻合。原生 200 Hz 设置未确认。八列文本约 67 行/秒
-      hardware_status: 已读到 8/9/14 列文本及一段 95 包二进制帧，发现候选设备计时字段。待复现并核实硬件修订、采样与滤波。
+      rate_capability_status: HEX 实测两轮每包 10 组八通道字节，设备计数推算每通道 500 位置/秒，电脑时间约 502.45。独立 ADC 样本率未确认
+      hardware_status: 本体重启后不双击可持续取得 HEX。已验证计数连续和相对速率，包内相位、编码换算及内部滤波待厂商确认
     fingertip_force:
       signal: 五通道薄膜传感器原始读数，计划逐指采集接触力
       rate_capability_status: 用户确认可设 200 Hz，待验证每秒能否获得 200 组完整五通道读数以及通道间时差
@@ -81,7 +83,7 @@ current_phase:
     - 机器人接口与第一视角训练适用性留给下一阶段核查，不作为 Osmo Nano 试采前提
     - 成本、佩戴负担、数据可用率和同步误差的实测
   planning_status: N1 联调进行中；样本量、质量门槛和排期需试采后冻结
-  dual_capture_status: 2026-12-15 T005 短时双路检查通过，主机接收重叠 45.313 秒，窗口内臂环 3038 行、戒指 9075 样本；四路同步误差未验证
+  dual_capture_status: 20261215_PCSYNC 中 T001 估计两路运动相对偏移，T002 三组翻掌留出残差为 5、10、5 ms。仅适用本轮角速度波形，肌电及四路绝对采样误差仍未知
 
 final_evaluation:
   primary_metric: 真实机器人闭环任务成功数/试次数及其置信区间

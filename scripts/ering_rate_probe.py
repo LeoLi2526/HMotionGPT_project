@@ -50,12 +50,12 @@ async def query(link):
 async def window(link, recorder, name, seconds):
     try:
         await link.set_live(True)
-        recorder.event("probe_window_start", phase=name, host_monotonic_ns=time.monotonic_ns())
+        recorder.event("probe_window_start", phase=name, host_monotonic_ns=time.perf_counter_ns())
         print(json.dumps({"phase": name, "state": "recording", "seconds": seconds}), flush=True)
         await link.observe(seconds)
     finally:
         await link.set_live(False)
-        recorder.event("probe_window_end", phase=name, host_monotonic_ns=time.monotonic_ns())
+        recorder.event("probe_window_end", phase=name, host_monotonic_ns=time.perf_counter_ns())
 
 
 async def sequence(link, recorder, report, seconds):

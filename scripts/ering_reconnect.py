@@ -52,7 +52,7 @@ class LiveWindow:
         self.last_live = None
 
     def log(self, kind, **values):
-        self.recorder.event(kind, attempt=self.attempt, host_monotonic_ns=time.monotonic_ns(),
+        self.recorder.event(kind, attempt=self.attempt, host_monotonic_ns=time.perf_counter_ns(),
                             host_utc_ns=time.time_ns(), **values)
         # Recorder.event flushes the append-only file. Avoid synchronous fsync of
         # all streams on every event inside the BLE notification callback.
@@ -95,10 +95,14 @@ class LiveWindow:
 
     async def observe(self, link):
         remaining = self.start_live()
+        next_sync = time.monotonic() + 8
         while remaining > 0:
             await link.observe(min(remaining, 1.0))
             if time.monotonic() - self.last_live > 4:
                 raise ConnectionError("No live IMU batches for 4 seconds")
+            if next_sync <= time.monotonic() < self.deadline - 3:
+                await link.synchronize()
+                next_sync = time.monotonic() + 8
             remaining = self.deadline - time.monotonic()
         if self.first:
             raise ConnectionError("No live IMU batch received in this connection")

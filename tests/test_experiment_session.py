@@ -150,7 +150,7 @@ class SessionTests(unittest.TestCase):
 
     def test_f1_event_clock_semantics(self):
         episode = self.create()
-        with patch.object(tool.time, "time_ns", return_value=123), patch.object(tool.time, "monotonic_ns", return_value=456):
+        with patch.object(tool.time, "time_ns", return_value=123), patch.object(tool.time, "perf_counter_ns", return_value=456):
             event = self.cli("mark", "--episode", episode, "--event", "grasp", "--source", "keyboard")
         self.assertEqual(event["host_utc_ns"], 123)
         self.assertEqual(event["host_monotonic_ns"], 456)
