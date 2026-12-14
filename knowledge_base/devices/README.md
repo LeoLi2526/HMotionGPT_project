@@ -2,6 +2,8 @@
 
 2026-12-15 更新。[平台任务清单](../../docs/FOUR_MODALITY_CHECKLIST.md)按最新硬件执行。早期试次和厂商资料分别留档。
 
+所有设备统一以采集电脑时间为基准，保留原始时间与设备采集代。试次内采用电脑单调时钟，跨会话以 UTC 定位。参见[接收时间字段](../../docs/DUAL_CAPTURE_GUIDE.md)和[四路验证方案](../../refine-logs/EXPERIMENT_PLAN.md)。
+
 | 设备 | 当前选型 | 参数卡 | 关键阻塞 |
 |---|---|---|---|
 | 手部实际动作 | [DJI Osmo Nano](./dji_osmo_nano.md) | [试拍与导入](../../docs/FOUR_MODALITY_CHECKLIST.md) | 待核验机位、遮挡和逐帧时间 |

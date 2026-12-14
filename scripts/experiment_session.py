@@ -68,7 +68,11 @@ def create(args):
         "schema_version": 1, "subject": ids[0], "session": ids[1], "trial": ids[2],
         "task": args.task, "wear_side": args.wear_side, "notes": args.notes,
         "consent_scope": args.consent_scope, "consent_basis": "operator_declaration",
-        "created": stamp(), "device_clock_source": dict.fromkeys(("armband", "camera", "ring"), "unknown"),
+        "created": stamp(), "device_clock_source": dict.fromkeys(
+            ("armband", "camera", "ring", "fingertip_force"), "unknown"),
+        "clock_reference": {"master": "acquisition_pc", "timeline": "host_monotonic_ns",
+                            "scope": "same host and boot", "wall_clock": "host_utc_ns",
+                            "origin_semantics": "recording start, not episode creation"},
         "synchronization": "unverified",
         "acquisition_context": {
             "purpose": getattr(args, "purpose", "engineering"),

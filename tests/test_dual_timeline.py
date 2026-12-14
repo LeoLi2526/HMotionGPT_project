@@ -59,6 +59,16 @@ class TimelineTests(unittest.TestCase):
         with (self.output / name).open(encoding="utf-8", newline="") as handle:
             return list(csv.DictReader(handle))
 
+    def test_pc_clock_uses_run_anchor_and_never_fills_missing_receipts(self):
+        self.write(self.arm_path, ARM_HEADER, [arm(ORIGIN - 12), arm(ORIGIN + 15)])
+        self.write(self.ring_path, RING_HEADER, [ring(ORIGIN + 7), ring("")])
+        utc = 1797289575588597100
+        report = build_timeline(self.arm_path, self.ring_path, self.output, ORIGIN, origin_utc_ns=utc)
+        self.assertEqual(report["clock_reference"]["origin"],
+                         {"host_monotonic_ns": ORIGIN, "host_utc_ns": utc})
+        self.assertEqual([r["pc_receive_relative_ns"] for r in self.read("arm_receive.csv")], ["-12", "15"])
+        self.assertEqual([r["pc_receive_relative_ns"] for r in self.read("ring_receive.csv")], ["7", ""])
+
     def test_real_schema_preserves_every_field_and_batch_time(self):
         arms = [arm(ORIGIN), arm(ORIGIN + 10_000_000_000)]
         rings = [ring(ORIGIN + 1_000_000_000),

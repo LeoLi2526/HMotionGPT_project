@@ -1,8 +1,9 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 15
+revision: 16
 updated_on: 2026-12-15
 source:
+  - 2026-12-15 用户指定平台全部数据统一以采集电脑的时间戳为基准
   - 2026-12-15 用户改用 DJI Osmo Nano 拍摄手部实际动作，取代手机方案
   - 2026-12-15 用户明确搭建四模态平台，手部实际动作用手机拍摄，五通道薄膜传感器计划对应五指
   - knowledge_base/devices/ering_link_2026-12-15.md
@@ -29,7 +30,12 @@ data_path:
   source: 人类日常手物操作
   collection_workflow: 按被试、会话和试次管理前臂肌电、戒指 IMU、五指力传感器读数与 Osmo Nano 手部视频，核对同意范围并保留四路原件
   recording_architecture: 传感器可分别记录，Osmo Nano 独立录像后按试次导入原片；统一重放不要求同一主机
-  alignment_requirement: 保存各流原始时钟及采集代，按时钟段拟合偏移与漂移并以留出事件验证；同时启动或同为微秒单位不等于同步
+  clock_reference:
+    master: acquisition_pc
+    timeline: host_monotonic_ns
+    origin: 试次启动时采集电脑的单调时钟与 UTC 时间配对记录，试次相对时间从此处起算
+    scope: 同一台电脑、同一次开机。跨主机或重启后分段重新映射，跨会话用 UTC 定位
+  alignment_requirement: 所有传感器样本、视频帧及事件统一映射到该电脑时间轴。保留原始时钟、采集代及电脑接收时间，分段估计偏移与漂移并以留出事件验证。只有接收时间时明确标为接收代理，无法映射时留空
   modalities:
     ring:
       signal: 手指运动 IMU

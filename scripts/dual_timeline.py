@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path
 
 
-ADDED_FIELDS = ("host_relative_seconds", "in_overlap")
+ADDED_FIELDS = ("host_relative_seconds", "in_overlap", "pc_receive_relative_ns")
 TIME_FIELDS = {"arm": "host_receive_completion_monotonic_ns",
                "ring": "host_monotonic_ns"}
 
@@ -148,7 +148,8 @@ def _ring_groups(rows, times, eligible):
             for (capture, epoch), g in groups.items()]
 
 
-def build_timeline(arm_csv: Path, ring_csv: Path, output: Path, origin_ns: int) -> dict:
+def build_timeline(arm_csv: Path, ring_csv: Path, output: Path, origin_ns: int,
+                   *, origin_utc_ns: int | None = None) -> dict:
     """Create a new output directory containing two receipt CSVs and report.json.
 
     The caller must confirm inputs belong to the same host and run. Missing or
@@ -162,6 +163,8 @@ def build_timeline(arm_csv: Path, ring_csv: Path, output: Path, origin_ns: int) 
     """
     if isinstance(origin_ns, bool) or not isinstance(origin_ns, int) or origin_ns < 0:
         raise ValueError("origin_ns must be a nonnegative integer monotonic timestamp")
+    if origin_utc_ns is not None and (type(origin_utc_ns) is not int or origin_utc_ns < 0):
+        raise ValueError("origin_utc_ns must be a nonnegative integer timestamp or None")
     arm_csv, ring_csv, output = Path(arm_csv), Path(ring_csv), Path(output)
     if output.exists() or output.is_symlink():
         raise FileExistsError(f"output already exists: {output}")
@@ -177,6 +180,10 @@ def build_timeline(arm_csv: Path, ring_csv: Path, output: Path, origin_ns: int) 
     groups = _ring_groups(ring[1], ring[2], ring[3])
     report = {
         "schema_version": 1, "origin_ns": origin_ns,
+        "clock_reference": {"master": "acquisition_pc", "timeline": "host_monotonic_ns",
+                            "origin": {"host_monotonic_ns": origin_ns, "host_utc_ns": origin_utc_ns},
+                            "scope": "same host and boot",
+                            "pc_receive_relative_ns": "host receipt minus run origin; sample time unverified"},
         "sources": {"arm_csv": str(arm_csv.resolve()), "ring_csv": str(ring_csv.resolve())},
         "synchronization": "unverified", "timing_error": "unknown",
         "host_clock_scope": "same host and same run; provenance must be confirmed by caller",
@@ -227,6 +234,7 @@ def build_timeline(arm_csv: Path, ring_csv: Path, output: Path, origin_ns: int) 
                 inside = bool(ok and start is not None and start <= time <= end)
                 summary["rows_in_overlap"] += int(inside)
                 writer.writerow({**row, "host_relative_seconds": _seconds(time - origin_ns) if time is not None else "",
+                                 "pc_receive_relative_ns": time - origin_ns if time is not None else "",
                                  "in_overlap": int(inside)})
         summary["counts"]["rows_in_overlap"] = summary["rows_in_overlap"]
     with (output / "report.json").open("x", encoding="utf-8") as handle:

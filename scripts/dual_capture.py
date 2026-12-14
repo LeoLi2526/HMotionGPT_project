@@ -18,7 +18,7 @@ def inspect_episode(episode, output):
     return report
 
 
-def process_episode(episode, arm_id, ring_id, derive_id, origin_ns):
+def process_episode(episode, arm_id, ring_id, derive_id, origin_ns, origin_utc_ns=None):
     """Decode originals, retaining partial reports even when one stream fails."""
     from dual_timeline import build_timeline
     episode = session.require_episode(episode)
@@ -44,7 +44,8 @@ def process_episode(episode, arm_id, ring_id, derive_id, origin_ns):
         result['recovery'] = ring_meta.get('metadata', {}).get('recovery', {})
         if 'armband' in result and 'ring' in result:
             result['timeline'] = build_timeline(episode / 'derived' / derive_id / 'rows.csv',
-                episode / 'ring_derived' / derive_id / 'imu.csv', out / 'timeline', origin_ns)
+                episode / 'ring_derived' / derive_id / 'imu.csv', out / 'timeline', origin_ns,
+                origin_utc_ns=origin_utc_ns)
     except Exception as exc:
         result['errors'].append(f'processing: {type(exc).__name__}: {exc}')
     session.write_new_json(out / 'processing.json', result)
@@ -166,7 +167,8 @@ def record(args):
     result['ended'] = session.stamp()
     session.write_new_json(directory / 'capture_result.json', result)
     try:
-        processing = process_episode(episode, 'dual01', 'dual01', 'dual01', origin['host_monotonic_ns'])
+        processing = process_episode(episode, 'dual01', 'dual01', 'dual01',
+                                     origin['host_monotonic_ns'], origin['host_utc_ns'])
     except (Exception, KeyboardInterrupt) as exc:
         processing = {'errors': [f'postprocessing interrupted/failed: {type(exc).__name__}: {exc}']}
     issues = quality_issues(processing, args.seconds)
@@ -188,7 +190,7 @@ def reprocess(args):
         raise FileExistsError(f'output already exists: {out}')
     try:
         result = process_episode(episode, 'dual01', 'dual01', args.derive_id,
-                                 request['origin']['host_monotonic_ns'])
+                                 request['origin']['host_monotonic_ns'], request['origin'].get('host_utc_ns'))
     except (Exception, KeyboardInterrupt) as exc:
         out.mkdir(parents=True, exist_ok=True)
         result = {'errors': [f'{type(exc).__name__}: {exc}'], 'exit_code': 1,
