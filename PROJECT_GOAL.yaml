@@ -1,8 +1,11 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 13
-updated_on: 2026-11-13
+revision: 14
+updated_on: 2026-12-15
 source:
+  - 2026-12-15 用户明确搭建四模态平台，手部实际动作用手机拍摄，五通道薄膜传感器计划对应五指
+  - knowledge_base/devices/ering_replacement_2026-12-15.md
+  - knowledge_base/devices/pressure_2026-12-15.md
   - 用户明确的低成本日常佩戴 EGO 数采、用于机器人 VLA 训练的目标
   - meetings/2026-11-02-kickoff/README.md（公开版任务摘要；原始纪要在私有存档）
   - 用户明确被试者已签署知情同意书，佩戴三设备并接入统一采集平台记录和存储数据的工作流
@@ -12,6 +15,7 @@ source:
   - 2026-11-09用户明确不再采用Nano，重新采购适配戒指和臂环的第一视角视觉模块
   - 2026-11-10用户明确允许各设备分别采集后对齐时间，不要求同一盒子接入三设备
 
+# 后续研究问题保留原三模态训练基线。当前平台按 current_phase 验收四路，指尖力的训练用途待验证。
 north_star:
   application: robot_vla_training
   deliverable: 低负担、可日常佩戴的人类第一视角操作数据采集平台
@@ -21,42 +25,50 @@ north_star:
 
 data_path:
   source: 人类日常手物操作
-  collection_workflow: 已签署知情同意书的被试者佩戴相机、戒指和前臂肌电臂环；采集平台管理会话、接入或导入设备原始流并保存证据
-  recording_architecture: 允许各设备独立记录后导入同一会话；共用随身主机是可选实现，不是采购硬条件
+  collection_workflow: 按被试、会话和试次管理前臂肌电、戒指 IMU、五指力传感器读数与手机手部视频，核对同意范围并保留四路原件
+  recording_architecture: 传感器可分别记录，手机独立录像后按试次导入原片；统一重放不要求同一主机
   alignment_requirement: 保存各流原始时钟及采集代，按时钟段拟合偏移与漂移并以留出事件验证；同时启动或同为微秒单位不等于同步
   modalities:
     ring:
       signal: 手指运动 IMU
       device: 自制eRing（用户提供nRF54L15/ICM45686硬件说明和BLE v2协议）
-      hardware_status: 已通过BLE读取主板固件2.1.5及硬件修订字段2，完成三段实时六轴采集共4803样本，第三段观察到明显运动响应；用户确认尚无外壳且有线连接，全部为工程样本。eRingWeb1.0.6导出已验证并接入平台；2026-11-13与臂环同时采集2025个实时六轴样本成功；佩戴轴向标定待固定外壳，跨设备对齐及相机接入仍待验证
-      rate_capability_status: 用户转述开发者确认现有板可实现50–200Hz；当前2.1.5固件拒绝旧协议SAMPLE_CONFIG原样写回，100/200Hz未请求；50Hz后测正常，待明确启用接口或匹配固件
+      hardware_status: 2026-12-15 实测更换主板后固件 2.1.14，短时双路检查通过；佩戴轴向、断连恢复与长时稳定性待验证
+      rate_capability_status: 新板配置 200 Hz，标称周期 5000 微秒，T005 设备时序估计约 199.90 Hz，批内样本时间按周期重建
     armband:
       signal: 前臂 8 通道 EMG
       auxiliary_signal: 前臂 6 轴惯性
       device: 思知瑞 8 通道肌电臂环，用户指认对应 1.0 上位机教程
       hardware_status: 已实测可读取 8/9/14 列文本流；硬件修订号、HEX 原始帧和设备时间戳仍待核实；2026-11-13连接恢复，与戒指同时接收并保存4020行八列数据；设备时钟与跨设备时间对齐仍未验证
+    fingertip_force:
+      signal: 五通道薄膜传感器原始读数，计划逐指采集接触力
+      hardware_status: 串口候选可打开，尚无有效载荷，协议与通道对应关系未确认
+      calibration: 逐片定标并独立复核后方可报告牛顿值；此前仅记录原值与相对变化
+      reference: knowledge_base/devices/pressure_2026-12-15.md
     camera:
-      signal: 第一视角 RGB 视频
-      device: 待采购的第一视角RGB采集模块（已取消DJI Osmo Nano暂定选型）
-      selection_status: 已取得锐尔威视SDK及AVI样片并静态核查微秒时间字段；离线时间解码未验证，厂商录像盒尚未开售或定价，整套便携方案待确认，未采购
-      procurement_reference: knowledge_base/devices/vision_procurement_2026-11-09.md
-      first_kit_budget_target_cny: 2000
-      budget_scope: 首套视觉相机及必要采集主机、供电、存储和佩戴配件；优先控制在此金额内，不是已授权支付
-      mobility_requirement: 允许有线连接随身采集盒，但被试必须能走动，不能依赖固定桌面电脑
+      signal: 手部实际动作视频，保留可见手指、物体与操作过程
+      device: 用户现有手机摄像机，记录实际机位与模式，固定机位单独标记
+      selection_status: 本轮使用手机原片；待验证构图、原始逐帧时间、导入和同步。普通视频不提供三维关节真值
+  future_ego_camera:
+    status: 早期专用第一视角相机选型与预算留档，非本轮采购项；固定机位视频不能自动计入第一视角训练集
+    procurement_reference: knowledge_base/devices/vision_procurement_2026-11-09.md
+    first_kit_budget_target_cny: 2000
+    budget_scope: 首套视觉相机及必要采集主机、供电、存储和佩戴配件；优先控制在此金额内，不是已授权支付
+    mobility_requirement: 允许有线连接随身采集盒，但被试必须能走动，不能依赖固定桌面电脑
   intermediate_product: 带原始流、时间映射、任务/事件标签、质量标记及来源的可重放 episode
   robot_action_supervision: 机器人自身轨迹、经验证的遥操作或经验证的跨本体映射
 
 current_phase:
-  name: 设备联调与小规模试采
-  objective: 验证三流可导出、可同步、可重放，并能进入机器人 VLA 数据管线
+  name: 四模态数据采集平台搭建与试采
+  objective: 实现前臂肌电、戒指 IMU、五指力读数与手机手部视频同试次采集、可核验对齐、可回放和跨被试复用
+  checklist: docs/FOUR_MODALITY_CHECKLIST.md
   planned_evidence:
-    - 三设备的原始样本、时间戳和失败日志
+    - 四路的原始样本、时间戳和失败日志
     - 采集平台的会话元数据、设备接入或导入记录、原始文件校验与重放记录
-    - 至少 10 条完整三流 episode 的试采记录
-    - 机器人及两项可复位任务的动作接口和示范来源
+    - 首先完成 1 条可回放四路试次，再按原试采规模规划至少 10 条完整四路试次，保留失败记录
+    - 机器人接口与第一视角训练适用性留给下一阶段核查，不作为手机试采前提
     - 成本、佩戴负担、数据可用率和同步误差的实测
   planning_status: N1 联调进行中；样本量、质量门槛和排期需试采后冻结
-  dual_capture_status: 2026-11-13单入口双路工程采集已实测，保存臂环3014行与戒指765样本，主机接收范围重叠14.984秒；原始证据和接收时间轴已自动生成，采样同步误差未验证，N2不因此通过
+  dual_capture_status: 2026-12-15 T005 短时双路检查通过，主机接收重叠 45.313 秒，窗口内臂环 3038 行、戒指 9075 样本；四路同步误差未验证
 
 final_evaluation:
   primary_metric: 真实机器人闭环任务成功数/试次数及其置信区间
