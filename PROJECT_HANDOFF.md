@@ -4,8 +4,9 @@
 
 ## 当前目标与阶段
 
-- [目标入口](./PROJECT_GOAL.yaml)已更新为第 16 版，当前交付为四模态手部动作采集平台。按[可勾选清单](docs/FOUR_MODALITY_CHECKLIST.md)执行。
+- [目标入口](./PROJECT_GOAL.yaml)已更新为第 17 版，当前交付为四模态手部动作采集平台。按[可勾选清单](docs/FOUR_MODALITY_CHECKLIST.md)执行。
 - 四路及事件统一以采集电脑为时间基准。试次启动记录单调时钟和 UTC，导出相对纳秒。当前[双路时间轴](docs/DUAL_CAPTURE_GUIDE.md)展示接收时刻，四路实际采样时刻的映射和精度待验证。
+- 用户确认戒指上限和力采集可设值均为 200 Hz，待核对五路全开时的有效速率。建议各路保留原始频率，按电脑时间对齐，视频 50/60 fps 待试拍。
 - 先完成一条能联动回放的抓杯试次。前臂肌电和戒指 IMU 已短时并采，五指力待接入，Osmo Nano 原片待试拍和导入，四路同步仍待验证。
 - 2026-12-15 用户重新选定 DJI Osmo Nano，按试次独立录制和导入。早期视觉选型记录保留作历史参考。
 - 里程碑：[ROADMAP.md](./ROADMAP.md) 中 N0 已通过、N1 正在实机联调；详细任务和规划值见 [实验方案](./refine-logs/EXPERIMENT_PLAN.md)与[执行表](./refine-logs/EXPERIMENT_TRACKER.md)。

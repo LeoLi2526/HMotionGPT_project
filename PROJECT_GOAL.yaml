@@ -1,8 +1,9 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 16
+revision: 17
 updated_on: 2026-12-15
 source:
+  - 2026-12-15 用户确认戒指最高 200 Hz，力传感器可设为 200 Hz。五通道同时开启的逐通道有效速率待实测
   - 2026-12-15 用户指定平台全部数据统一以采集电脑的时间戳为基准
   - 2026-12-15 用户改用 DJI Osmo Nano 拍摄手部实际动作，取代手机方案
   - 2026-12-15 用户明确搭建四模态平台，手部实际动作用手机拍摄，五通道薄膜传感器计划对应五指
@@ -41,20 +42,23 @@ data_path:
       signal: 手指运动 IMU
       device: 自制eRing（用户提供nRF54L15/ICM45686硬件说明和BLE v2协议）
       hardware_status: 2026-12-15 换板后固件 2.1.14，已验证一次受控断连后恢复并标记缺口。佩戴稳定性、量程和轴向待复核
-      rate_capability_status: 新板配置 200 Hz，标称周期 5000 微秒，T005 设备时序估计约 199.90 Hz，批内样本时间按周期重建
+      rate_capability_status: 用户确认最高 200 Hz。新板配置 200 Hz，标称周期 5000 微秒，近距离 T008 批首时间估计约 199.94 Hz，批内样本时间按周期重建
     armband:
       signal: 前臂 8 通道 EMG
       auxiliary_signal: 前臂 6 轴惯性
       device: 思知瑞 8 通道肌电臂环，用户指认对应 1.0 上位机教程
+      rate_capability_status: 厂商标称 HEX 模式每通道 500 Hz，短段结构吻合。原生 200 Hz 设置未确认。八列文本约 67 行/秒
       hardware_status: 已读到 8/9/14 列文本及一段 95 包二进制帧，发现候选设备计时字段。待复现并核实硬件修订、采样与滤波。
     fingertip_force:
       signal: 五通道薄膜传感器原始读数，计划逐指采集接触力
+      rate_capability_status: 用户确认可设 200 Hz，待验证每秒能否获得 200 组完整五通道读数以及通道间时差
       hardware_status: 串口候选可打开，尚无有效载荷，协议与通道对应关系未确认
       calibration: 逐片定标并独立复核后方可报告牛顿值；此前仅记录原值与相对变化
       reference: knowledge_base/devices/pressure_2026-12-15.md
     camera:
       signal: 手部实际动作视频，保留可见手指、物体与操作过程
       device: DJI Osmo Nano，记录佩戴与机位、实际拍摄参数、分段和原片清单
+      rate_capability_status: 官方普通录影 4K 16比9 与 1080p 均支持 50 和 60 fps，实际录制参数和逐帧 PTS 待测
       selection_status: 用户选定 Osmo Nano，未实机验收。检查手指可见性、原片逐帧时间、分段连续性和同步
       reference: knowledge_base/devices/dji_osmo_nano.md
   future_ego_camera:
