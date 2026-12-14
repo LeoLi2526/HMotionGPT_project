@@ -40,6 +40,8 @@ def process_episode(episode, arm_id, ring_id, derive_id, origin_ns):
             result['errors'].append(f'{name}: {type(exc).__name__}: {exc}')
     try:
         result['integrity'] = session.status(argparse.Namespace(episode=episode))
+        ring_meta = session.read_json(episode / 'ring_captures' / session.identifier(ring_id) / 'capture.json')
+        result['recovery'] = ring_meta.get('metadata', {}).get('recovery', {})
         if 'armband' in result and 'ring' in result:
             result['timeline'] = build_timeline(episode / 'derived' / derive_id / 'rows.csv',
                 episode / 'ring_derived' / derive_id / 'imu.csv', out / 'timeline', origin_ns)
@@ -49,7 +51,7 @@ def process_episode(episode, arm_id, ring_id, derive_id, origin_ns):
     return result
 
 
-def supervise(commands, directory, timeout):
+def supervise(commands, directory, timeout, keep_arm=False):
     """Own only these child processes; save exit status on failure or cancellation."""
     children, streams, errors, codes = {}, [], [], {}
     deadline = time.monotonic() + timeout
@@ -62,7 +64,7 @@ def supervise(commands, directory, timeout):
                 creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0)
         while any(child.poll() is None for child in children.values()):
             failed = [name for name, child in children.items() if child.poll() not in (None, 0)]
-            if failed:
+            if failed and not (keep_arm and failed == ['ring']):
                 raise RuntimeError('capture failed: ' + ', '.join(failed))
             if time.monotonic() > deadline:
                 raise TimeoutError('dual capture deadline exceeded')
@@ -109,6 +111,8 @@ def quality_issues(processing, requested_seconds):
         issues.append('armband has invalid complete lines beyond the unverified starting boundary')
     if not ring.get('raw_verified') or not ring.get('live_imu_samples') or ring.get('exit_code') != 0:
         issues.append('ring integrity/live capture check failed')
+    if processing.get('recovery', {}).get('imu_boundaries'):
+        issues.append('ring live stream interrupted; review events.jsonl before using segments')
     if ring.get('invalid_frames', 0) or ring.get('conflicting_keys') or ring.get('time_epoch_boundaries'):
         issues.append('ring invalid frames, conflicts or clock epoch changes')
     fatal_ring_flags = {'conflicting_sample_config', 'missing_or_conflicting_sample_config',
@@ -142,6 +146,7 @@ def record(args):
     directory.mkdir()
     origin = session.stamp()
     request = {'schema_version': 1, 'origin': origin, 'requested_seconds': args.seconds,
+               'max_ring_retries': getattr(args, 'retries', 3),
                'startup_allowance_seconds': args.startup_allowance,
                'monotonic_scope': 'one orchestrator, one host and boot',
                'synchronization': 'unverified', 'timing_error_ms': None,
@@ -149,13 +154,15 @@ def record(args):
     session.write_new_json(directory / 'request.json', request)
     common = [sys.executable, str(Path(__file__).resolve()), '_worker']
     tail = ['--episode', str(episode), '--capture-id', 'dual01']
+    retries = getattr(args, 'retries', 3)
     commands = {
         'armband': common + ['capture'] + tail + ['--port', args.port, '--baud', str(args.baud),
                     '--seconds', str(args.seconds + args.startup_allowance)],
         'ring': common + ['ring-capture'] + tail + ['--address', args.address,
-                    '--seconds', str(args.seconds), '--timeout', '10', '--replay-pages', '0']}
+                    '--seconds', str(args.seconds), '--timeout', '10', '--replay-pages', '0',
+                    '--retries', str(retries)]}
     print(f'试次：{episode}\n正在连接并记录；臂环包含 {args.startup_allowance:g} 秒启动预留。', flush=True)
-    result = supervise(commands, directory, args.seconds + args.startup_allowance + 100)
+    result = supervise(commands, directory, args.seconds + args.startup_allowance + 100, keep_arm=True)
     result['ended'] = session.stamp()
     session.write_new_json(directory / 'capture_result.json', result)
     try:
@@ -203,6 +210,7 @@ def parser():
         r.add_argument('--' + name, required=True)
     r.add_argument('--seconds', type=float, default=30)
     r.add_argument('--startup-allowance', type=float, default=30)
+    r.add_argument('--retries', type=int, choices=range(9), default=3)
     r.add_argument('--baud', type=int, default=115200)
     r.add_argument('--wear-side', choices=['left', 'right', 'bilateral', 'unknown'], default='unknown')
     r.add_argument('--ring-mount', choices=session.RING_MOUNTS, default='unknown')

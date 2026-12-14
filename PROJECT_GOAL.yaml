@@ -1,9 +1,11 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 14
+revision: 15
 updated_on: 2026-12-15
 source:
+  - 2026-12-15 用户改用 DJI Osmo Nano 拍摄手部实际动作，取代手机方案
   - 2026-12-15 用户明确搭建四模态平台，手部实际动作用手机拍摄，五通道薄膜传感器计划对应五指
+  - knowledge_base/devices/ering_link_2026-12-15.md
   - knowledge_base/devices/ering_replacement_2026-12-15.md
   - knowledge_base/devices/pressure_2026-12-15.md
   - 用户明确的低成本日常佩戴 EGO 数采、用于机器人 VLA 训练的目标
@@ -25,20 +27,20 @@ north_star:
 
 data_path:
   source: 人类日常手物操作
-  collection_workflow: 按被试、会话和试次管理前臂肌电、戒指 IMU、五指力传感器读数与手机手部视频，核对同意范围并保留四路原件
-  recording_architecture: 传感器可分别记录，手机独立录像后按试次导入原片；统一重放不要求同一主机
+  collection_workflow: 按被试、会话和试次管理前臂肌电、戒指 IMU、五指力传感器读数与 Osmo Nano 手部视频，核对同意范围并保留四路原件
+  recording_architecture: 传感器可分别记录，Osmo Nano 独立录像后按试次导入原片；统一重放不要求同一主机
   alignment_requirement: 保存各流原始时钟及采集代，按时钟段拟合偏移与漂移并以留出事件验证；同时启动或同为微秒单位不等于同步
   modalities:
     ring:
       signal: 手指运动 IMU
       device: 自制eRing（用户提供nRF54L15/ICM45686硬件说明和BLE v2协议）
-      hardware_status: 2026-12-15 实测更换主板后固件 2.1.14，短时双路检查通过；佩戴轴向、断连恢复与长时稳定性待验证
+      hardware_status: 2026-12-15 换板后固件 2.1.14，已验证一次受控断连后恢复并标记缺口。佩戴稳定性、量程和轴向待复核
       rate_capability_status: 新板配置 200 Hz，标称周期 5000 微秒，T005 设备时序估计约 199.90 Hz，批内样本时间按周期重建
     armband:
       signal: 前臂 8 通道 EMG
       auxiliary_signal: 前臂 6 轴惯性
       device: 思知瑞 8 通道肌电臂环，用户指认对应 1.0 上位机教程
-      hardware_status: 已实测可读取 8/9/14 列文本流；硬件修订号、HEX 原始帧和设备时间戳仍待核实；2026-11-13连接恢复，与戒指同时接收并保存4020行八列数据；设备时钟与跨设备时间对齐仍未验证
+      hardware_status: 已读到 8/9/14 列文本及一段 95 包二进制帧，发现候选设备计时字段。待复现并核实硬件修订、采样与滤波。
     fingertip_force:
       signal: 五通道薄膜传感器原始读数，计划逐指采集接触力
       hardware_status: 串口候选可打开，尚无有效载荷，协议与通道对应关系未确认
@@ -46,8 +48,9 @@ data_path:
       reference: knowledge_base/devices/pressure_2026-12-15.md
     camera:
       signal: 手部实际动作视频，保留可见手指、物体与操作过程
-      device: 用户现有手机摄像机，记录实际机位与模式，固定机位单独标记
-      selection_status: 本轮使用手机原片；待验证构图、原始逐帧时间、导入和同步。普通视频不提供三维关节真值
+      device: DJI Osmo Nano，记录佩戴与机位、实际拍摄参数、分段和原片清单
+      selection_status: 用户选定 Osmo Nano，未实机验收。检查手指可见性、原片逐帧时间、分段连续性和同步
+      reference: knowledge_base/devices/dji_osmo_nano.md
   future_ego_camera:
     status: 早期专用第一视角相机选型与预算留档，非本轮采购项；固定机位视频不能自动计入第一视角训练集
     procurement_reference: knowledge_base/devices/vision_procurement_2026-11-09.md
@@ -59,13 +62,13 @@ data_path:
 
 current_phase:
   name: 四模态数据采集平台搭建与试采
-  objective: 实现前臂肌电、戒指 IMU、五指力读数与手机手部视频同试次采集、可核验对齐、可回放和跨被试复用
+  objective: 实现前臂肌电、戒指 IMU、五指力读数与 Osmo Nano 手部视频同试次采集、可核验对齐、可回放和跨被试复用
   checklist: docs/FOUR_MODALITY_CHECKLIST.md
   planned_evidence:
     - 四路的原始样本、时间戳和失败日志
     - 采集平台的会话元数据、设备接入或导入记录、原始文件校验与重放记录
     - 首先完成 1 条可回放四路试次，再按原试采规模规划至少 10 条完整四路试次，保留失败记录
-    - 机器人接口与第一视角训练适用性留给下一阶段核查，不作为手机试采前提
+    - 机器人接口与第一视角训练适用性留给下一阶段核查，不作为 Osmo Nano 试采前提
     - 成本、佩戴负担、数据可用率和同步误差的实测
   planning_status: N1 联调进行中；样本量、质量门槛和排期需试采后冻结
   dual_capture_status: 2026-12-15 T005 短时双路检查通过，主机接收重叠 45.313 秒，窗口内臂环 3038 行、戒指 9075 样本；四路同步误差未验证

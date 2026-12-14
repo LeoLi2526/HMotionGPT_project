@@ -458,8 +458,11 @@ def ring_capture(args):
     import ering_capture
     episode = require_episode(args.episode)
     directory = episode / "ring_captures" / identifier(args.capture_id)
+    retries = getattr(args, "retries", None)
+    if retries is None:
+        retries = 0 if args.replay_pages else 3
     return asyncio.run(ering_capture.capture(directory, args.address, args.seconds,
-                                             args.replay_pages, args.timeout))
+                                             args.replay_pages, args.timeout, retries=retries))
 
 
 def ring_import(args):
@@ -522,6 +525,8 @@ def parser():
     p.add_argument("--seconds", type=float, required=True)
     p.add_argument("--timeout", type=float, default=10)
     p.add_argument("--replay-pages", type=int, default=0)
+    p.add_argument("--retries", type=int, choices=range(9),
+                   help="live BLE retries (default 3, replay requires 0)")
     p.set_defaults(handler=ring_capture)
     p = commands.add_parser("ring-import", help="Archive complete v2 frames from raw_hex or eRingWeb frame_hex JSONL")
     p.add_argument("--episode", type=Path, required=True)

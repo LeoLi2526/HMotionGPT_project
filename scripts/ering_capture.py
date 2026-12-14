@@ -10,6 +10,7 @@ import sys
 import time
 
 import ering_protocol as protocol
+from ering_reconnect import LiveWindow, paired_service
 from ering_store import Recorder
 
 
@@ -75,6 +76,7 @@ class Link:
         self.fault = None
         self.failed = asyncio.Event()
         self.lock = asyncio.Lock()
+        self.window = None
 
     def fail(self, error):
         if self.fault is None:
@@ -99,6 +101,8 @@ class Link:
             if raw is None:
                 return
             frame = self.recorder.accept(raw, utc, mono, context="ble")
+            if self.window:
+                self.window.received(frame, mono)
             frame = {**frame, "_host_utc_ns": utc, "_host_monotonic_ns": mono}
             pending = self.pending
             if not pending or frame["request_id"] != pending["id"]:
@@ -248,9 +252,11 @@ class Link:
         raise self.fault
 
 
-async def collect(client, recorder, seconds, replay_pages=0, timeout=10, disconnected_event=None):
+async def collect(client, recorder, seconds, replay_pages=0, timeout=10, disconnected_event=None,
+                  window=None):
     """Capture an already connected client; injectable transport for offline verification."""
     link = Link(client, recorder, timeout)
+    link.window = window
     async def watch_disconnect():
         await disconnected_event.wait()
         link.disconnected(client)
@@ -269,10 +275,15 @@ async def collect(client, recorder, seconds, replay_pages=0, timeout=10, disconn
         await link.request(0x30)
         if replay_pages:
             await link.replay(sync, replay_pages)
+        if window and window.deadline is not None and time.monotonic() >= window.deadline:
+            raise TimeoutError("Live window expired during reconnection")
         await link.set_live(True)
         live = True
         recorder.event("live_window_start", host_utc_ns=time.time_ns(), host_monotonic_ns=time.monotonic_ns())
-        await link.observe(seconds)
+        if window:
+            await window.observe(link)
+        else:
+            await link.observe(seconds)
         await link.set_live(False)
         live = False
         recorder.event("live_window_end", host_utc_ns=time.time_ns(), host_monotonic_ns=time.monotonic_ns())
@@ -293,34 +304,72 @@ async def collect(client, recorder, seconds, replay_pages=0, timeout=10, disconn
                 await link.set_live(False)
             except Exception as exc:
                 recorder.event("cleanup_error", error=str(exc))
-        if subscribed and client.is_connected:
-            await client.stop_notify(protocol.TX_UUID)
+        # A disconnect callback can precede WinRT clearing is_connected.
+        # On that path the backend already removed the notification handle.
+        if subscribed and client.is_connected and not (disconnected_event and disconnected_event.is_set()):
+            try:
+                await client.stop_notify(protocol.TX_UUID)
+            except (KeyError, OSError) as exc:
+                if not (disconnected_event and disconnected_event.is_set()):
+                    raise
+                recorder.event("cleanup_error", error=repr(exc))
+                if not link.fault:
+                    raise ConnectionError("disconnected during unsubscribe") from exc
+        link.window = None
         link.assembler.reset()
 
 
-async def capture(directory, address, seconds, replay_pages=0, timeout=10, pair=True):
+async def capture(directory, address, seconds, replay_pages=0, timeout=10, pair=True, retries=0):
     positive_seconds(seconds)
     positive_seconds(timeout)
     if not isinstance(address, str) or not address.strip():
         raise ValueError("An explicit ring address is required")
     if type(replay_pages) is not int or replay_pages < 0:
         raise ValueError("replay-pages must be a nonnegative integer")
+    if type(retries) is not int or not 0 <= retries <= 8 or retries and replay_pages:
+        raise ValueError("retries must be 0..8 and only enabled for live-only mode")
     recorder = Recorder(Path(directory), {"transport": "ble", "address": address,
                          "requested_live_seconds": seconds, "replay_page_limit": replay_pages,
-                         "software": software_identity(),
+                         "software": software_identity(), "max_retries": retries,
                          "hardware_validation": "capture_attempt_not_acceptance"})
     error = None
     try:
         Client, Scanner = bleak_types()
-        device = await Scanner.find_device_by_address(address, timeout=timeout,
-                                                      service_uuids=[protocol.SERVICE_UUID])
-        if device is None:
-            raise ConnectionError("Selected eRing was not found advertising the v2 service")
-        # The context manager disconnects on success, errors and cancellation.
-        disconnected = asyncio.Event()
-        async with Client(device, pair=pair, timeout=max(60, timeout),
-                          disconnected_callback=lambda _: disconnected.set()) as client:
-            await collect(client, recorder, seconds, replay_pages, timeout, disconnected)
+        async def connect(window):
+            device = await Scanner.find_device_by_address(address, timeout=min(timeout, 5) if window else timeout,
+                                                          service_uuids=[protocol.SERVICE_UUID])
+            if window:
+                window.log("discovery", advertised=device is not None)
+                if device is None:
+                    window.stage = "paired_service"
+                    device = await paired_service(address, timeout, window.log)
+            if device is None:
+                raise ConnectionError("Selected eRing was not found advertising the v2 service")
+            disconnected = asyncio.Event()
+            if window:
+                window.stage = "connect"
+            try:
+                async with Client(device, pair=pair, timeout=max(30 if window else 60, timeout),
+                                  disconnected_callback=lambda _: disconnected.set()) as client:
+                    if window:
+                        window.stage = "handshake"
+                        window.log("connected")
+                    await collect(client, recorder, seconds, replay_pages, timeout, disconnected, window)
+            except (KeyError, OSError) as exc:
+                if disconnected.is_set() and (isinstance(exc, KeyError) or getattr(exc, "winerror", None)):
+                    raise ConnectionError(f"BLE disconnect during cleanup: {exc!r}") from exc
+                raise
+
+        if retries:
+            from bleak.exc import BleakError
+            window = LiveWindow(recorder, seconds, retries)
+            try:
+                await window.run(connect, (ConnectionError, TimeoutError, BleakError))
+            finally:
+                recorder.metadata["recovery"] = dict(attempts=window.attempt, segments=window.segment,
+                                                     imu_boundaries=window.gaps)
+        else:
+            await connect(None)
     except (Exception, asyncio.CancelledError) as exc:
         error = f"{type(exc).__name__}: {exc}"
     finally:

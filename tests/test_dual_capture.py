@@ -11,6 +11,15 @@ import dual_capture as dual
 
 
 class DualTests(unittest.TestCase):
+    def test_ring_failure_preserves_arm_recording_and_failed_status(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = dual.supervise({
+                'armband': [sys.executable, '-c', 'import time; time.sleep(.5); print(42)'],
+                'ring': [sys.executable, '-c', 'raise SystemExit(2)']}, Path(tmp), 10, keep_arm=True)
+            self.assertFalse(result['completed'])
+            self.assertEqual(result['exit_codes'], {'armband': 0, 'ring': 2})
+            self.assertEqual((Path(tmp) / 'armband.stdout.log').read_text().strip(), '42')
+
     def test_success_and_logs(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = dual.supervise({'armband': [sys.executable, '-c', 'print(42)'],
@@ -45,6 +54,7 @@ class DualTests(unittest.TestCase):
                 'integrity': {'captures': [{'raw_verified': True, 'exit_code': 0}]},
                 'timeline': {'overlap_seconds': 9, 'quality_issues': []}}
         self.assertEqual(dual.quality_issues(good, 10), [])
+        self.assertTrue(dual.quality_issues(dict(good, recovery={'imu_boundaries': 1}), 10))
         for section, key, value in [('armband', 'column_width_counts', {14: 50}),
                                     ('armband', 'invalid_line_count', 1),
                                     ('ring', 'raw_verified', False),

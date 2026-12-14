@@ -33,7 +33,15 @@ def main():
                   [(f'{p.device}: {p.description}', p.device) for p in list_ports.comports()])
     print('正在搜索戒指……')
     found = asyncio.run(ering_capture.scan(5))
-    address = choose('选择戒指', [(f"{d['name']} ({d['address']})", d['address']) for d in found['devices']])
+    choices = [(f"{d['name']} ({d['address']})", d['address']) for d in found['devices']]
+    if sys.platform == 'win32':
+        choices.append(('未发现目标广播，手动输入已配对戒指的蓝牙地址', None))
+    address = choose('选择戒指', choices)
+    if address is None:
+        import re
+        address = ask('已配对戒指地址（六组十六进制数，冒号分隔）').upper()
+        if not re.fullmatch(r'(?:[A-F0-9]{2}:){5}[A-F0-9]{2}', address):
+            raise ValueError('戒指地址格式错误')
     subject = ask('被试编号，仅英文、数字或下划线', 'DEVICECHECK')
     session = ask('会话编号（不同时间段请另建会话）', datetime.now().strftime('%Y%m%d_%H%M%S'))
     trial = ask('试次编号', 'T001')

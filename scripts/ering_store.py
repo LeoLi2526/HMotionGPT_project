@@ -423,6 +423,9 @@ def _inspect_capture(directory):
     if synthetic:
         qc.add("synthetic_evidence")
     qc.update(("device_utc_unknown", "synchronization_unverified", "nominal_device_sample_times"))
+    recovery = metadata.get("recovery")
+    if isinstance(recovery, dict) and recovery.get("imu_boundaries"):
+        qc.add("imu_receive_boundary")
     status = manifest.get("status", "unknown")
     if status != "completed":
         qc.add("capture_not_completed")

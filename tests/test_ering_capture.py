@@ -249,6 +249,16 @@ class TransportTests(unittest.IsolatedAsyncioTestCase):
         asyncio.get_running_loop().call_later(0.02, disconnected.set)
         with self.assertRaises(ConnectionError):
             await asyncio.wait_for(capture.collect(client, recorder, 100, disconnected_event=disconnected), 1)
+        self.assertFalse(client.stopped)  # WinRT may already have cleared the callback handle.
+
+    async def test_expired_retry_does_not_restart_live(self):
+        client, recorder = FakeClient(), MemoryRecorder()
+        window = capture.LiveWindow(recorder, 10, 2)
+        window.deadline = 0
+        with patch.object(capture.Link, "set_live") as enable:
+            with self.assertRaisesRegex(TimeoutError, "expired"):
+                await capture.collect(client, recorder, 10, window=window)
+            enable.assert_not_called()
 
     async def test_capture_missing_device_preserves_failure_artifact(self):
         class Scanner:
