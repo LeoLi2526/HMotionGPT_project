@@ -1,8 +1,9 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 20
+revision: 21
 updated_on: 2026-12-15
 source:
+  - 2026-12-15 用户提供 Nano 同一试拍两份分享视频，确认无配对闪光记录。后续以首尾屏幕亮暗事件验证电脑时间映射
   - 用户提供 CMCU-05B 上位机及 2025-07-01 使用手册，寄存器及示例见 knowledge_base/devices/pressure_2026-12-15.md
   - 2026-12-15 用户取消戒指强制轴向标定，保留原始六轴和佩戴信息，空间对齐留给后续算法
   - knowledge_base/devices/pc_sync_2026-12-15.md
@@ -70,7 +71,8 @@ data_path:
       signal: 手部实际动作视频，保留可见手指、物体与操作过程
       device: DJI Osmo Nano，记录佩戴与机位、实际拍摄参数、分段和原片清单
       rate_capability_status: 官方普通录影 4K 16比9 与 1080p 均支持 50 和 60 fps，实际录制参数和逐帧 PTS 待测
-      selection_status: 用户选定 Osmo Nano，未实机验收。检查手指可见性、原片逐帧时间、分段连续性和同步
+      selection_status: Nano 分享样片 1080p50 共 628 帧，另一副本 720p30 共 377 帧。未配对电脑事件。原片、机位、分段连续性和绝对同步误差待核实
+      alignment: 按实际逐帧 PTS 和同试次电脑首尾光学事件估计偏移与漂移，保留独立检查事件。无可用配对时电脑时间留空
       reference: knowledge_base/devices/dji_osmo_nano.md
   future_ego_camera:
     status: 早期专用第一视角相机选型与预算留档，非本轮采购项；固定机位视频不能自动计入第一视角训练集

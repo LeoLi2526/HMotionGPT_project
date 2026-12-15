@@ -1,5 +1,7 @@
 # DJI Osmo Nano：EGO 视频采集参数卡
 
+**2026-12-15 试拍更新**　[两份分享样片和首尾屏幕标记方案](../../docs/NANO_SYNC.md)。已解码 1080p50 的 628 帧，间隔均为 20 ms。没有同时记录电脑事件。未实测屏幕同步精度。
+
 **设备状态**　2026-12-15 用户重新选定 DJI Osmo Nano，取代手机。按[四模态清单](../../docs/FOUR_MODALITY_CHECKLIST.md)试拍和导入。存储版本、固件、佩戴方式和实际输出尚未核验。2026-11-09 的[采购记录](./vision_procurement_2026-11-09.md)保留作历史参考。
 **核对日期**：2026-11-02。  
 **官方来源**：[技术规格](https://www.dji.com/nano/specs)、[支持与 FAQ](https://www.dji.com/support/product/nano)、[产品 FAQ](https://www.dji.com/nano/faq)。以下为与数采有关的摘要，不是实机测试结果。
