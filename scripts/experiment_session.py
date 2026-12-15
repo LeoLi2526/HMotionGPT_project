@@ -401,9 +401,29 @@ def acquisition_status(metadata):
 
 def status(args):
     episode = require_episode(args.episode)
-    acquisition = acquisition_status(read_json(episode / "episode.json"))
+    metadata = read_json(episode / "episode.json")
+    acquisition = acquisition_status(metadata)
     present = dict.fromkeys(("armband", "camera", "ring"), False)
     issues, captures, attachments, derived = [], [], [], []
+    pressure_captures = []
+    pressure_dir = episode / "pressure_captures"
+    if "fingertip_force" in metadata.get("device_clock_source", {}) or pressure_dir.exists():
+        present["fingertip_force"] = False
+    for directory in sorted(pressure_dir.glob("*")):
+        if not directory.is_dir():
+            continue
+        item = {"capture_id": directory.name, "raw_verified": False}
+        try:
+            import pressure_capture
+            item.update(pressure_capture.verify_capture(directory))
+            if item["settings"]["enabled_channels"] >= 5:
+                present["fingertip_force"] = True
+            else:
+                issues.append(f"pressure:{directory.name}:fewer_than_five_channels")
+        except (OSError, ValueError, KeyError, TypeError, csv.Error) as exc:
+            item["error"] = str(exc)
+            issues.append(f"pressure:{directory.name}:{exc}")
+        pressure_captures.append(item)
     ring_captures, ring_derived = [], []
     for directory in sorted((episode / "ring_captures").glob("*")):
         if not directory.is_dir():
@@ -506,6 +526,7 @@ def status(args):
             "hardware_sync_verified": False,
             "event_count": event_count, "event_file_count": len(event_files),
             "captures": captures, "ring_captures": ring_captures, "ring_derived": ring_derived,
+            "pressure_captures": pressure_captures,
             "attachments": attachments, "derived": derived,
             "qc_flags": ["device_clocks_unknown", "synchronization_unverified"] +
                         (["missing_modalities"] if not all(present.values()) else []) +

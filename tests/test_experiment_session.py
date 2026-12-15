@@ -346,7 +346,7 @@ class SessionTests(unittest.TestCase):
     def test_f4_status_missing_then_present_never_claims_sync(self):
         episode = self.create()
         status = self.cli("status", "--episode", episode)
-        self.assertEqual(status["missing_modalities"], ["armband", "camera", "ring"])
+        self.assertEqual(status["missing_modalities"], ["armband", "camera", "ring", "fingertip_force"])
         self.capture_fixture(episode)
         source = self.root / "fixture.bin"
         source.write_bytes(b"synthetic attachment")
@@ -356,8 +356,8 @@ class SessionTests(unittest.TestCase):
         self.cli("mark", "--episode", episode, "--event", "synthetic-start", "--source", "keyboard")
         self.cli("derive", "--episode", episode, "--capture-id", "cap1", "--derive-id", "v1")
         status = self.cli("status", "--episode", episode)
-        self.assertEqual(status["missing_modalities"], [])
-        self.assertEqual(status["unknown_clock_modalities"], ["armband", "camera", "ring"])
+        self.assertEqual(status["missing_modalities"], ["fingertip_force"])
+        self.assertEqual(status["unknown_clock_modalities"], ["armband", "camera", "ring", "fingertip_force"])
         self.assertFalse(status["hardware_sync_verified"])
         self.assertEqual(status["synchronization"], "unverified")
         self.assertEqual(status["event_count"], 1)
@@ -370,15 +370,15 @@ class SessionTests(unittest.TestCase):
                                            "ring_power": "battery", "wear_calibration": "verified"}
         path.write_text(json.dumps(metadata), encoding="utf-8")
         status = self.cli("status", "--episode", episode)
-        self.assertEqual(status["missing_modalities"], [])
+        self.assertEqual(status["missing_modalities"], ["fingertip_force"])
         self.assertEqual(status["data_use"], {"decision": "pending_validation", "training_eligible": False})
         del metadata["acquisition_context"]
         path.write_text(json.dumps(metadata), encoding="utf-8")
         status = self.cli("status", "--episode", episode)
-        self.assertEqual(status["missing_modalities"], [])
+        self.assertEqual(status["missing_modalities"], ["fingertip_force"])
         self.assertEqual(status["data_use"], {"decision": "pending_validation", "training_eligible": False})
         other = self.create(subject="subject_b")
-        self.assertEqual(self.cli("status", "--episode", other)["missing_modalities"], ["armband", "camera", "ring"])
+        self.assertEqual(self.cli("status", "--episode", other)["missing_modalities"], ["armband", "camera", "ring", "fingertip_force"])
 
     def test_f4_status_detects_tamper_empty_and_pending_capture(self):
         episode = self.create()
@@ -393,7 +393,7 @@ class SessionTests(unittest.TestCase):
         (Path(record["attachment"]) / record["raw_file"]).write_bytes(b"tampered!")
         (episode / "captures" / "pending").mkdir()
         status = self.cli("status", "--episode", episode)
-        self.assertEqual(status["missing_modalities"], ["armband", "camera", "ring"])
+        self.assertEqual(status["missing_modalities"], ["armband", "camera", "ring", "fingertip_force"])
         self.assertTrue(any("SHA-256 mismatch" in issue for issue in status["issues"]))
         self.assertTrue(any("empty_raw" in issue for issue in status["issues"]))
         self.assertTrue(any("pending_or_incomplete" in issue for issue in status["issues"]))

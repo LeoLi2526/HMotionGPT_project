@@ -1,8 +1,9 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 19
+revision: 20
 updated_on: 2026-12-15
 source:
+  - 用户提供 CMCU-05B 上位机及 2025-07-01 使用手册，寄存器及示例见 knowledge_base/devices/pressure_2026-12-15.md
   - 2026-12-15 用户取消戒指强制轴向标定，保留原始六轴和佩戴信息，空间对齐留给后续算法
   - knowledge_base/devices/pc_sync_2026-12-15.md
   - 2026-12-15 用户确认戒指最高 200 Hz，力传感器可设为 200 Hz。五通道同时开启的逐通道有效速率待实测
@@ -61,8 +62,8 @@ data_path:
       hardware_status: 本体重启后不双击可持续取得 HEX。已验证计数连续和相对速率，包内相位、编码换算及内部滤波待厂商确认
     fingertip_force:
       signal: 五通道薄膜传感器原始读数，计划逐指采集接触力
-      rate_capability_status: 用户确认可设 200 Hz，待验证每秒能否获得 200 组完整五通道读数以及通道间时差
-      hardware_status: 串口候选可打开，尚无有效载荷，协议与通道对应关系未确认
+      rate_capability_status: CMCU-05B 手册列出 200 Hz 档。板上设置、电脑完整答帧率、逐通道独立更新率和通道间时差分别核验
+      hardware_status: 按 CMCU-05B 手册适配 USB-CDC Modbus RTU 只读轮询，按电脑接收时间记录 AD 原值。实物版本、通道映射与实机收数待验证
       calibration: 逐片定标并独立复核后方可报告牛顿值；此前仅记录原值与相对变化
       reference: knowledge_base/devices/pressure_2026-12-15.md
     camera:
