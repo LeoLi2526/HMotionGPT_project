@@ -23,6 +23,29 @@ DEFAULT_ROOT = PROJECT_ROOT / "data" / "episodes"
 PURPOSES = ("engineering", "pilot", "research")
 RING_MOUNTS = ("bare_board", "worn", "unknown")
 RING_POWERS = ("tethered", "battery", "unknown")
+RING_FIELDS = {
+    "hand": ("left", "right", "unknown"),
+    "finger": ("thumb", "index", "middle", "ring", "little", "unknown"),
+    "fit": ("stable", "loose", "unknown"),
+}
+
+
+def add_ring_arguments(parser):
+    parser.add_argument("--ring-mount", choices=RING_MOUNTS, default="unknown")
+    parser.add_argument("--ring-power", choices=RING_POWERS, default="unknown")
+    for field, choices in RING_FIELDS.items():
+        parser.add_argument("--ring-" + field, choices=choices, default="unknown")
+    parser.add_argument("--ring-orientation", default="", help="Optional description, no angle required")
+
+
+def ring_wear(source):
+    """Never infer finger or hand from the armband, old notes or previous sessions."""
+    source = source if isinstance(source, dict) else {}
+    result = {field: source.get(field) if source.get(field) in choices else "unknown"
+              for field, choices in RING_FIELDS.items()}
+    note = source.get("orientation")
+    result["orientation"] = note.strip() if isinstance(note, str) and note.strip() else "unknown"
+    return result
 
 
 def identifier(value):
@@ -64,6 +87,11 @@ def create(args):
     ids = [identifier(getattr(args, name)) for name in ("subject", "session", "trial")]
     if not args.task.strip() or not args.consent_scope.strip():
         raise ValueError("task and consent scope must be nonempty")
+    mount = getattr(args, "ring_mount", "unknown")
+    wear = ring_wear({key: getattr(args, "ring_" + key, None)
+                      for key in (*RING_FIELDS, "orientation")})
+    if mount == "bare_board" and any(value != "unknown" for value in wear.values()):
+        raise ValueError("Bare-board captures cannot declare finger wear")
     episode = create_episode_directory(args.root, ids)
     metadata = {
         "schema_version": 1, "subject": ids[0], "session": ids[1], "trial": ids[2],
@@ -76,10 +104,11 @@ def create(args):
                             "scope": "same host and boot", "wall_clock": "host_utc_ns",
                             "origin_semantics": "recording start, not episode creation"},
         "synchronization": "unverified",
+        "ring_wear": wear,
         "acquisition_context": {
             "purpose": getattr(args, "purpose", "engineering"),
-            "ring_mount": getattr(args, "ring_mount", "unknown"),
-            "ring_power": getattr(args, "ring_power", "unknown"), "wear_calibration": "unverified",
+            "ring_mount": mount,
+            "ring_power": getattr(args, "ring_power", "unknown"), "wear_calibration": "not_required",
         },
     }
     write_new_json(episode / "episode.json", metadata)
@@ -354,11 +383,18 @@ def acquisition_status(metadata):
                          ("ring_power", RING_POWERS)):
         value = recorded.get(key)
         context[key] = value if isinstance(value, str) and value in choices else "unknown"
-    # No calibration or training acceptance mechanism exists yet.
-    context["wear_calibration"] = "unverified"
+    # Legacy episodes retain their historical status. No field grants training approval.
+    context["wear_calibration"] = ("not_required" if recorded.get("wear_calibration") == "not_required"
+                                   else "unverified")
+    wear = ring_wear(metadata.get("ring_wear"))
+    checks = []
+    if context["ring_mount"] == "worn":
+        checks = [f"missing_{key}" for key in ("hand", "finger") if wear[key] == "unknown"]
+        if wear["fit"] == "loose":
+            checks.append("loose_fit")
     # Bare-board motion is not finger motion. Power alone says nothing about IMU quality.
     engineering_only = context["purpose"] == "engineering" or context["ring_mount"] == "bare_board"
-    return {"acquisition_context": context,
+    return {"acquisition_context": context, "ring_wear": wear, "ring_wear_flags": checks,
             "data_use": {"decision": "engineering_only" if engineering_only else "pending_validation",
                          "training_eligible": False}}
 
@@ -505,8 +541,18 @@ def ring_import(args):
 def ring_derive(args):
     from ering_store import derive as derive_ring
     episode = require_episode(args.episode)
-    return derive_ring(episode / "ring_captures" / identifier(args.capture_id),
-                       episode / "ring_derived" / identifier(args.derive_id), args.include_replay)
+    output = episode / "ring_derived" / identifier(args.derive_id)
+    metadata = read_json(episode / "episode.json")
+    context = acquisition_status(metadata)
+    result = derive_ring(episode / "ring_captures" / identifier(args.capture_id), output, args.include_replay)
+    # Scope wear context to the episode, never assign historical replay to the current wearer.
+    write_new_json(output / "wear.json", {
+        "schema_version": 1, **{k: metadata.get(k) for k in ("subject", "session", "trial")},
+        "capture_id": args.capture_id, "scope": "episode declaration only; replay attribution unknown",
+        "coordinate_frame": "sensor_native", "spatial_transform_applied": False,
+        "axis_calibration_required": False, "raw_axes": ["ax_raw", "ay_raw", "az_raw", "gx_raw", "gy_raw", "gz_raw"],
+        **context})
+    return result
 
 
 def parser():
@@ -519,8 +565,7 @@ def parser():
     p.add_argument("--wear-side", choices=("left", "right", "bilateral", "unknown"), required=True)
     p.add_argument("--notes", default="")
     p.add_argument("--purpose", choices=PURPOSES, default="engineering")
-    p.add_argument("--ring-mount", choices=RING_MOUNTS, default="unknown")
-    p.add_argument("--ring-power", choices=RING_POWERS, default="unknown")
+    add_ring_arguments(p)
     p.set_defaults(handler=create)
     p = commands.add_parser("mark", help="Record a host event; does not establish hardware sync")
     p.add_argument("--episode", type=Path, required=True)

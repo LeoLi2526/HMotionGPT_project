@@ -1,5 +1,27 @@
 # eRing 接入既有臂环采集平台
 
+## 佩戴和导出（2026-12-15）
+
+**佩戴后无需轴向标定。** 选定佩戴手和手指，检查戒指稳固。开始收数后自然静止 3–5 秒便于检查噪声、零偏和饱和，不要求手指朝向或规定动作。握拳和翻掌可用于专项测试。重戴、换指或中途滑移后另建会话，保留旧试次和中断原因。
+
+`experiment_session.py create` 和 `dual_capture.py record` 共用以下选项。也可通过 [双路向导](DUAL_CAPTURE_GUIDE.md) 录入。
+
+| 参数 | 记录内容 |
+|---|---|
+| `--ring-mount`、`--ring-power` | 安装与供电，支持 `worn`、`bare_board` 和连线或电池供电 |
+| `--ring-hand` | `left` 或 `right`。独立于臂环的 `--wear-side` |
+| `--ring-finger` | 拇指、食指、中指、无名指、小指依次为 `thumb`、`index`、`middle`、`ring`、`little` |
+| `--ring-fit` | `stable` 稳固、`loose` 偏松 |
+| `--ring-orientation` | 可选简短文字，例如“外壳标志朝手背”。无需测角度 |
+
+未知项留作 `unknown`，不自动推断。已佩戴时缺手别、缺手指或偏松会在 `status` 的 `ring_wear_flags` 中提示。裸板不能同时声明手指佩戴。采集可用性、传感器量程和训练资格仍需独立检查。
+
+- `episode.json` 保存 `ring_wear` 以及安装、供电字段。新试次 `wear_calibration=not_required`。历史试次原样保留，旧备注中的手指信息不会被自动提取。
+- `ring_derived/<派生编号>/wear.json` 随 `imu.csv` 导出试次标识、佩戴声明、原始坐标系与质量提示。历史补传的归属需另行核实。
+- 原始六轴为 `ax_raw, ay_raw, az_raw, gx_raw, gy_raw, gz_raw`，传感器坐标不做旋转。量程换算和时间映射另列。固件的 `calibration_version` 原样保留，与人工佩戴标定分开。
+- 双路生成的 `pc_map/ring.csv` 保留六轴、设备时间、电脑接收时间及电脑时间估计。按列名读取，按 `receipt_index` 与 `sample_index` 回查同一试次的 `imu.csv`。
+- 后续按佩戴会话估计旋转、做数据增强或视觉辅助对齐时，另存算法版本、变换参数、拟合来源与有效区间。保留原始坐标基线。测试集不得参与训练阶段的参数估计。
+
 2026-11-09。设备参数与资料校验值见 [eRing参数卡](../knowledge_base/devices/ering.md)。本轮戒指不在身边：新增代码有离线协议/模拟BLE/命令入口验证，真实配对、持续输出和同步精度待实机验收。现有臂环命令保留，相机仍支持原件导入。
 
 ## 接入范围
@@ -41,7 +63,7 @@ $episodePath = 'data/episodes/P001/20261109_PM01/T001'
 
 ## 戒指到场后的实时采集
 
-先按多被试说明创建episode，记录佩戴手指、左右手、朝向和重戴情况。扫描结果只证明附近有广播，仍须连接查询身份。
+先按多被试说明创建episode，记录戒指佩戴手、手指和松紧，朝向可选。扫描结果只证明附近有广播，仍须连接查询身份。
 
 ```powershell
 .\.venv\Scripts\python.exe scripts/experiment_session.py ring-scan --seconds 8
@@ -92,4 +114,4 @@ $episodePath = 'data/episodes/P001/20261109_PM01/T001'
 
 ## 裸板与上位机导出更新（2026-11-12）
 
-已实测 eRingWeb 1.0.6 的原帧/CSV 导出并接入导入入口；自动历史补传、缺失接收时间、原始量程回复及试次归属的限制见 [裸板工程采集流程](ERING_ENGINEERING_WORKFLOW.md)。当前戒指无外壳、有线连接，默认工程用途；臂环不可连接，轴向标定及三流对齐延期。批界残差改报 nominal_batch_boundary_mismatch，device_time_discontinuity 仅保留原始锚点回退含义；旧派生文件不覆盖。
+已实测 eRingWeb 1.0.6 的原帧/CSV 导出并接入导入入口；自动历史补传、缺失接收时间、原始量程回复及试次归属的限制见 [裸板工程采集流程](ERING_ENGINEERING_WORKFLOW.md)。当时使用裸板，当前佩戴流程见本文开头。批界残差改报 nominal_batch_boundary_mismatch，device_time_discontinuity 仅保留原始锚点回退含义；旧派生文件不覆盖。

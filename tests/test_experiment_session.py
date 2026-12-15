@@ -36,10 +36,10 @@ class SessionTests(unittest.TestCase):
                           "--wear-side", "left", "--consent-scope", "synthetic fixtures only", *options)
         return Path(result["episode"])
 
-    def test_acquisition_defaults_are_engineering_and_unverified(self):
+    def test_acquisition_defaults_do_not_require_wear_calibration(self):
         episode = self.create()
         expected = {"purpose": "engineering", "ring_mount": "unknown",
-                    "ring_power": "unknown", "wear_calibration": "unverified"}
+                    "ring_power": "unknown", "wear_calibration": "not_required"}
         self.assertEqual(tool.read_json(episode / "episode.json")["acquisition_context"], expected)
         status = self.cli("status", "--episode", episode)
         self.assertEqual(status["acquisition_context"], expected)
@@ -51,7 +51,7 @@ class SessionTests(unittest.TestCase):
                 episode = self.create(trial=power, purpose="research", ring_mount="bare_board", ring_power=power)
                 recorded = tool.read_json(episode / "episode.json")["acquisition_context"]
                 self.assertEqual(recorded, {"purpose": "research", "ring_mount": "bare_board",
-                                            "ring_power": power, "wear_calibration": "unverified"})
+                                            "ring_power": power, "wear_calibration": "not_required"})
                 status = self.cli("status", "--episode", episode)
                 self.assertEqual(status["data_use"], {"decision": "engineering_only", "training_eligible": False})
 
@@ -62,15 +62,39 @@ class SessionTests(unittest.TestCase):
                     episode = self.create(trial=purpose + power, purpose=purpose, ring_mount="worn", ring_power=power)
                     status = self.cli("status", "--episode", episode)
                     self.assertEqual(status["acquisition_context"]["ring_power"], power)
-                    self.assertEqual(status["acquisition_context"]["wear_calibration"], "unverified")
+                    self.assertEqual(status["acquisition_context"]["wear_calibration"], "not_required")
+                    self.assertEqual(status["ring_wear_flags"], ["missing_hand", "missing_finger"])
                     self.assertEqual(status["data_use"], {"decision": "pending_validation", "training_eligible": False})
                     self.assertEqual(status["issues"], [])
+
+    def test_wear_hand_is_independent_and_remount_does_not_inherit(self):
+        first = self.create(ring_mount="worn", ring_hand="right", ring_finger="ring",
+                            ring_fit="stable", ring_orientation="dorsal")
+        self.assertEqual(tool.read_json(first / "episode.json")["wear_side"], "left")
+        report = self.cli("status", "--episode", first)
+        self.assertEqual(report["ring_wear"], dict(hand="right", finger="ring",
+                                                 fit="stable", orientation="dorsal"))
+        self.assertEqual(report["ring_wear_flags"], [])
+        second = self.create(session="redo", ring_mount="worn", ring_hand="left",
+                             ring_finger="index", ring_fit="loose")
+        report = self.cli("status", "--episode", second)
+        self.assertEqual(report["ring_wear"]["orientation"], "unknown")
+        self.assertEqual(report["ring_wear_flags"], ["loose_fit"])
+
+    def test_bare_board_cannot_be_declared_on_a_finger(self):
+        error = self.cli("create", "--root", self.root / "episodes", "--subject", "s",
+                         "--session", "d", "--trial", "t", "--task", "test", "--wear-side", "left",
+                         "--consent-scope", "synthetic", "--ring-mount", "bare_board",
+                         "--ring-finger", "index", code=1)
+        self.assertIn("Bare-board", error["error"])
+        self.assertFalse((self.root / "episodes").exists())
 
     def test_acquisition_legacy_missing_metadata_stays_unknown_and_readonly(self):
         episode = self.create()
         path = episode / "episode.json"
         metadata = tool.read_json(path)
         del metadata["acquisition_context"]
+        del metadata["ring_wear"]
         path.write_text(json.dumps(metadata), encoding="utf-8")
         before = path.read_bytes()
         status = self.cli("status", "--episode", episode)
@@ -78,6 +102,7 @@ class SessionTests(unittest.TestCase):
                                                         "ring_power": "unknown", "wear_calibration": "unverified"})
         self.assertEqual(status["data_use"], {"decision": "pending_validation", "training_eligible": False})
         self.assertEqual(path.read_bytes(), before)
+        self.assertEqual(status["ring_wear"]["hand"], "unknown")
 
     def test_acquisition_invalid_or_partial_context_cannot_grant_acceptance(self):
         episode = self.create()
@@ -95,7 +120,7 @@ class SessionTests(unittest.TestCase):
                 self.assertEqual(status["data_use"], {"decision": "pending_validation", "training_eligible": False})
 
     def test_acquisition_cli_rejects_invalid_choices_without_creating_episode(self):
-        for option in ("--purpose", "--ring-mount", "--ring-power"):
+        for option in ("--purpose", "--ring-mount", "--ring-power", "--ring-hand", "--ring-finger", "--ring-fit"):
             with self.subTest(option=option), redirect_stderr(StringIO()):
                 with self.assertRaises(SystemExit) as error:
                     tool.main(["create", "--root", str(self.root / "episodes"), "--subject", "s",

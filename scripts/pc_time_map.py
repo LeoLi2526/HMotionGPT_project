@@ -90,8 +90,10 @@ def build(arm_dir, imu_csv, events_file, destination, origin, clock):
                 round(int(r["sample_index"])*2_000_000*arm["scale"]))
                for r in read_csv(arm_dir / "rows.csv")))
     write_csv(destination / "ring.csv",
-              ["receipt_index","sample_index","pc_relative_proxy_ns","gx_raw","gy_raw","gz_raw"],
+              ["receipt_index","sample_index","pc_relative_proxy_ns","gx_raw","gy_raw","gz_raw",
+               "ax_raw","ay_raw","az_raw","device_time_us","host_monotonic_ns","host_utc_ns"],
               ((r["receipt_index"],r["sample_index"],project(ring,int(r["device_time_us"])*1000),
-                r["gx_raw"],r["gy_raw"],r["gz_raw"]) for r in read_csv(imu_csv)))
+                r["gx_raw"],r["gy_raw"],r["gz_raw"],r["ax_raw"],r["ay_raw"],r["az_raw"],
+                r["device_time_us"],r["host_monotonic_ns"],r["host_utc_ns"]) for r in read_csv(imu_csv)))
     (destination / "mapping.json").write_text(json.dumps(report, indent=2), encoding="utf8")
     return report

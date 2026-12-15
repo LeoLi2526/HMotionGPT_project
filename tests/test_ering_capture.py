@@ -292,7 +292,8 @@ class CommandIntegrationTests(unittest.TestCase):
             root = Path(root)
             proc, created = run("create", "--root", root / "episodes", "--subject", "SYNTHETIC",
                                 "--session", "OFFLINE", "--trial", "T001", "--task", "fake",
-                                "--wear-side", "unknown", "--consent-scope", "synthetic_no_human")
+                                "--wear-side", "unknown", "--consent-scope", "synthetic_no_human",
+                                "--ring-mount", "worn", "--ring-hand", "right", "--ring-finger", "ring")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             ep = created["episode"]
             source = root / "frames.jsonl"
@@ -303,6 +304,16 @@ class CommandIntegrationTests(unittest.TestCase):
             proc, result = run("ring-derive", "--episode", ep, "--capture-id", "ring01", "--derive-id", "decode01")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(result["imu_samples"], 1)
+            output = Path(ep) / "ring_derived" / "decode01"
+            wear = json.loads((output / "wear.json").read_text(encoding="utf-8"))
+            self.assertEqual(wear["ring_wear"]["finger"], "ring")
+            self.assertFalse(wear["axis_calibration_required"])
+            self.assertFalse(wear["spatial_transform_applied"])
+            self.assertEqual(wear["coordinate_frame"], "sensor_native")
+            with (output / "imu.csv").open(encoding="utf-8", newline="") as f:
+                row = next(csv.DictReader(f))
+            self.assertEqual([int(row[k]) for k in wear["raw_axes"]], [-32768,100,32767,-1,0,1])
+            self.assertEqual(row["calibration_version"], "1")
             proc, result = run("status", "--episode", ep)
             self.assertEqual(proc.returncode, 0)
             self.assertTrue(result["modality_present"]["ring"])

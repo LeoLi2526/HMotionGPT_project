@@ -1,8 +1,9 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 18
+revision: 19
 updated_on: 2026-12-15
 source:
+  - 2026-12-15 用户取消戒指强制轴向标定，保留原始六轴和佩戴信息，空间对齐留给后续算法
   - knowledge_base/devices/pc_sync_2026-12-15.md
   - 2026-12-15 用户确认戒指最高 200 Hz，力传感器可设为 200 Hz。五通道同时开启的逐通道有效速率待实测
   - 2026-12-15 用户指定平台全部数据统一以采集电脑的时间戳为基准
@@ -42,6 +43,13 @@ data_path:
   modalities:
     ring:
       signal: 手指运动 IMU
+      acquisition:
+        manual_axis_calibration_required: false
+        reference_frame: sensor_native
+        raw_axes: [ax_raw, ay_raw, az_raw, gx_raw, gy_raw, gz_raw]
+        wear_context: 单独记录戒指左右手、手指、安装、供电及松紧，朝向可选。重戴或滑移后另建会话，未知项不猜测
+        quality_check: 自然静止 3–5 秒，检查零偏、噪声、滑移、饱和与缺口，无需规定姿势或标定动作
+        spatial_alignment: 后续算法按佩戴会话处理，变换参数和结果另存，不覆盖原值。电脑主时间轴映射照常执行
       device: 自制eRing（用户提供nRF54L15/ICM45686硬件说明和BLE v2协议）
       hardware_status: 固件 2.1.14。两次右手翻掌试采，第一轮陀螺仪触顶，第二轮未触顶。后续断连报警与重测待实现
       rate_capability_status: 用户确认最高 200 Hz。新板配置 200 Hz，标称周期 5000 微秒，近距离 T008 批首时间估计约 199.94 Hz，批内样本时间按周期重建

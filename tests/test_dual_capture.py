@@ -11,6 +11,18 @@ import dual_capture as dual
 
 
 class DualTests(unittest.TestCase):
+    def test_wizard_records_hand_finger_fit_without_requiring_orientation(self):
+        import dual_capture_wizard as wizard
+        with patch.object(wizard, "choose", side_effect=["right", "ring", "stable"]), \
+                patch.object(wizard, "ask", return_value=""):
+            flags = wizard.wear_options("worn")
+        args = dual.parser().parse_args(["record", "--subject", "s", "--session", "d",
+            "--trial", "t", "--task", "fake", "--consent-scope", "synthetic",
+            "--port", "fake", "--address", "fake", "--ring-mount", "worn", *flags])
+        self.assertEqual((args.ring_hand, args.ring_finger, args.ring_fit, args.ring_orientation),
+                         ("right", "ring", "stable", ""))
+        self.assertEqual(wizard.wear_options("bare_board"), [])
+
     def test_ring_failure_preserves_arm_recording_and_failed_status(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = dual.supervise({
