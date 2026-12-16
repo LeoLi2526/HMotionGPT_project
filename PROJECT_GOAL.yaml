@@ -1,8 +1,9 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 22
-updated_on: 2026-12-15
+revision: 23
+updated_on: 2026-12-16
 source:
+  - 2026-12-16 桌面五片按压与两组屏幕标记联调，见 knowledge_base/devices/tabletop_2026-12-16.md。未通过四路连续性检查
   - 2026-12-15 用户认可按下游任务容忍度判断同步是否足够，尚未批准任何固定毫秒门槛
   - 2026-12-15 用户提供 Nano 同一试拍两份分享视频，确认无配对闪光记录。后续以首尾屏幕亮暗事件验证电脑时间映射
   - 用户提供 CMCU-05B 上位机及 2025-07-01 使用手册，寄存器及示例见 knowledge_base/devices/pressure_2026-12-15.md
@@ -64,8 +65,8 @@ data_path:
       hardware_status: 本体重启后不双击可持续取得 HEX。已验证计数连续和相对速率，包内相位、编码换算及内部滤波待厂商确认
     fingertip_force:
       signal: 五通道薄膜传感器原始读数，计划逐指采集接触力
-      rate_capability_status: CMCU-05B 手册列出 200 Hz 档。板上设置、电脑完整答帧率、逐通道独立更新率和通道间时差分别核验
-      hardware_status: 按 CMCU-05B 手册适配 USB-CDC Modbus RTU 只读轮询，按电脑接收时间记录 AD 原值。实物版本、通道映射与实机收数待验证
+      rate_capability_status: 读回 200 Hz 档，电脑约 200 次完整答帧每秒，按压时九路寄存器向量约 53 次变化每秒。逐通道独立更新率和通道间时差未知
+      hardware_status: CMCU-05B 兼容 FC03 只读轮询已验证。九路启用，桌面按压 CH1–CH5 有响应。实物版本、片位与手指映射待核对
       calibration: 逐片定标并独立复核后方可报告牛顿值；此前仅记录原值与相对变化
       reference: knowledge_base/devices/pressure_2026-12-15.md
     camera:

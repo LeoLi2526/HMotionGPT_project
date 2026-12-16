@@ -13,7 +13,7 @@ NS = 1_000_000_000
 PATTERNS = ((320, 500, 650, 780, 440), (650, 780, 320, 500, 440))
 
 
-def show(path):
+def show(path, watch=None):
     import tkinter as tk
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("x", encoding="utf8") as stream:
@@ -27,8 +27,34 @@ def show(path):
         patch = tk.Frame(root, bg="black")
         patch.place(relx=.5, rely=.5, anchor="center", relwidth=.55, relheight=.55)
         root.bind("<Escape>", lambda _: root.destroy())
+        finished = False
+        alarm_saved = False
+        if watch:
+            status = tk.Label(root, bg="#151515", font=("", 17))
+            status.place(relx=.5, rely=.88, anchor="center")
+
+            def save_alarm():
+                nonlocal alarm_saved
+                if watch.alarm and not alarm_saved:
+                    alarm_saved = True
+                    root.bell()
+                    try:
+                        with path.with_suffix(".alarm.json").open("x", encoding="utf8") as log:
+                            json.dump(watch.alarm, log, ensure_ascii=False)
+                    except OSError:
+                        label.configure(text="报警记录未能保存，请保留原件并重测")
+
+            def refresh():
+                if finished:
+                    return
+                ok, text = watch.check(time.perf_counter_ns())
+                status.configure(text=text, fg="#80e7ac" if ok else "#ff997f")
+                save_alarm()
+                root.after(400, refresh)
+            refresh()
 
         def edge(group, index):
+            nonlocal finished
             before = time.perf_counter_ns()
             patch.configure(bg="white" if index % 2 == 0 else "black")
             root.update_idletasks()
@@ -44,10 +70,17 @@ def show(path):
                 label.configure(text="开始任务。结束后重新对准中央黑框，按空格")
                 root.after(1000, arm, 1)
             else:
+                if watch:
+                    finished = True
+                    watch.check(after)
+                    status.configure(text="本轮需重测，保留原件" if watch.latched else "请离线核对连续性")
+                    save_alarm()
                 label.configure(text="标记结束，保持一秒后停止录像。Esc 退出")
 
         def arm(group):
             def trigger(_):
+                if watch and group == 0 and not watch.check(time.perf_counter_ns(), trigger=True)[0]:
+                    return
                 root.unbind("<space>")
                 label.configure(text="请保持镜头对准中央黑框")
                 root.after(1000, edge, group, 0)
@@ -165,6 +198,7 @@ def main():
     modes = parser.add_subparsers(dest="mode", required=True)
     p = modes.add_parser("mark")
     p.add_argument("--log", type=Path, required=True)
+    p.add_argument("--watch-episode", type=Path, help="Live dual01 + P001 on this host")
     p = modes.add_parser("analyze")
     p.add_argument("--video", type=Path, required=True)
     p.add_argument("--out", type=Path, required=True)
@@ -172,7 +206,13 @@ def main():
     p.add_argument("--threshold", type=int, default=128)
     args = parser.parse_args()
     if args.mode == "mark":
-        show(args.log)
+        watch = None
+        if args.watch_episode:
+            from marker_watch import Watch
+            if args.log.resolve().parent != args.watch_episode.resolve():
+                parser.error("Place the marker log in the watched episode")
+            watch = Watch(args.watch_episode)
+        show(args.log, watch)
         return 0
     info = analyze(args.video, args.out, args.log, args.threshold)
     print(json.dumps(info, indent=2))
