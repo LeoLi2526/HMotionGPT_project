@@ -9,6 +9,7 @@ import sys
 import time
 
 import experiment_session as session
+from sichiray_capture import OperatorStop
 
 RATE_HZ = {0: 10, 1: 50, 2: 100, 3: 200, 4: 500, 5: 1000}
 CONFIG = (18, 5)
@@ -85,6 +86,7 @@ def record(out, connect, address, seconds, poll_hz):
     if not (0 < seconds <= 3600 and 1 <= poll_hz <= 200):
         raise ValueError("Expected 0 < seconds <= 3600 and 1 <= poll-hz <= 200")
     request(address, CONFIG)
+    stop = OperatorStop.from_env()
     out.mkdir(parents=True, exist_ok=False)
     raw_path = out / "transactions.jsonl"
     report = {"schema_version": 1, "protocol": "CMCU-05B FC03 candidate", "address": address,
@@ -101,15 +103,26 @@ def record(out, connect, address, seconds, poll_hz):
         rows.writerow(["index", "request_monotonic_ns", "host_monotonic_ns", "host_utc_ns",
                        "round_trip_ns", *[f"ad_ch{i}" for i in range(1, 10)]])
         try:
+            if stop and stop.requested():
+                raise ValueError("Operator stopped before pressure capture")
             with connect() as link:
                 _, config = exchange(link, raw, address, CONFIG, 0)
                 report["settings"] = settings(config, address)
+                if stop:
+                    stop.start()
+                    stop.requested(force=True)
                 start = due = time.perf_counter_ns()
                 end = start + round(seconds * 1e9)
                 while due < end:
+                    if stop and stop.requested():
+                        break
                     now = time.perf_counter_ns()
                     if now < due:
-                        time.sleep((due - now) / 1e9)
+                        delay = (due - now) / 1e9
+                        if stop:
+                            time.sleep(min(delay, stop.interval))
+                            continue
+                        time.sleep(delay)
                     now = time.perf_counter_ns()
                     if now >= end:
                         break
@@ -126,9 +139,16 @@ def record(out, connect, address, seconds, poll_hz):
                         first = received
                     last = received
                     n += 1
+                if stop:
+                    report.update(stop.finish())
                 report["complete"] = n > 0
+            if stop and not n:
+                report["error"] = "No valid AD replies"
         except (ValueError, OSError, KeyboardInterrupt) as exc:
             report["error"] = str(exc) or type(exc).__name__
+            if stop:
+                report["complete"] = False
+                report.update(stop.finish())
     report.update(finished=session.stamp(), valid_ad_replies=n, skipped_poll_slots=skipped,
                   reply_hz=(n - 1) * 1e9 / (last - first) if n > 1 and last > first else None,
                   longest_gap_ns=max_gap if n > 1 else None,

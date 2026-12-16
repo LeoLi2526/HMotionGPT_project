@@ -277,6 +277,11 @@ async def collect(client, recorder, seconds, replay_pages=0, timeout=10, disconn
             await link.replay(sync, replay_pages)
         if window and window.deadline is not None and time.monotonic() >= window.deadline:
             raise TimeoutError("Live window expired during reconnection")
+        if window and window.stop:
+            if window.stop.requested(force=True):
+                raise RuntimeError("Operator stopped before enabling live IMU")
+            # A live notification can arrive before LIVE_CONTROL is acknowledged.
+            window.stage = "enabling"
         await link.set_live(True)
         live = True
         recorder.event("live_window_start", host_utc_ns=time.time_ns(), host_monotonic_ns=time.perf_counter_ns())
@@ -317,6 +322,8 @@ async def collect(client, recorder, seconds, replay_pages=0, timeout=10, disconn
                     raise ConnectionError("disconnected during unsubscribe") from exc
         link.window = None
         link.assembler.reset()
+    if window and window.stop and link.fault:
+        raise link.fault
 
 
 async def capture(directory, address, seconds, replay_pages=0, timeout=10, pair=True, retries=0):
@@ -334,14 +341,16 @@ async def capture(directory, address, seconds, replay_pages=0, timeout=10, pair=
                          "clock": time.get_clock_info("perf_counter").implementation,
                          "hardware_validation": "capture_attempt_not_acceptance"})
     error = None
+    window = None
     try:
+        window = LiveWindow(recorder, seconds, retries)
         Client, Scanner = bleak_types()
         async def connect(window):
-            device = await Scanner.find_device_by_address(address, timeout=min(timeout, 5) if window else timeout,
+            device = await Scanner.find_device_by_address(address, timeout=min(timeout, 5) if retries else timeout,
                                                           service_uuids=[protocol.SERVICE_UUID])
             if window:
                 window.log("discovery", advertised=device is not None)
-                if device is None:
+                if device is None and retries:
                     window.stage = "paired_service"
                     device = await paired_service(address, timeout, window.log)
             if device is None:
@@ -350,7 +359,7 @@ async def capture(directory, address, seconds, replay_pages=0, timeout=10, pair=
             if window:
                 window.stage = "connect"
             try:
-                async with Client(device, pair=pair, timeout=max(30 if window else 60, timeout),
+                async with Client(device, pair=pair, timeout=max(30 if retries else 60, timeout),
                                   disconnected_callback=lambda _: disconnected.set()) as client:
                     if window:
                         window.stage = "handshake"
@@ -361,11 +370,13 @@ async def capture(directory, address, seconds, replay_pages=0, timeout=10, pair=
                     raise ConnectionError(f"BLE disconnect during cleanup: {exc!r}") from exc
                 raise
 
-        if retries:
-            from bleak.exc import BleakError
-            window = LiveWindow(recorder, seconds, retries)
+        if retries or window.stop:
+            retry_errors = (ConnectionError, TimeoutError)
+            if retries:
+                from bleak.exc import BleakError
+                retry_errors += (BleakError,)
             try:
-                await window.run(connect, (ConnectionError, TimeoutError, BleakError))
+                await window.run(connect, retry_errors)
             finally:
                 recorder.metadata["recovery"] = dict(attempts=window.attempt, segments=window.segment,
                                                      imu_boundaries=window.gaps)
@@ -375,6 +386,8 @@ async def capture(directory, address, seconds, replay_pages=0, timeout=10, pair=
         error = f"{type(exc).__name__}: {exc}"
     finally:
         try:
+            if window and window.stop:
+                recorder.metadata.update(window.stop.finish())
             report = recorder.finish("failed" if error else "completed", error)
         finally:
             recorder.close()

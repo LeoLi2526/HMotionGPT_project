@@ -47,6 +47,7 @@ class Watch:
         self.latched = False
         self.started = None
         self.alarm = None
+        self.latest = {}
 
     def stale(self, now):
         arm = list((self.ep/'captures/dual01/source').glob('*/receive_chunks.jsonl'))
@@ -60,8 +61,11 @@ class Watch:
         missing = []
         for name, path, key, valid in feeds:
             try:
-                last = next(row[key] for row in tail(path)
+                item = next(row for row in tail(path)
                             if row[key] <= now and valid(row)) if path else None
+                last = item[key] if item else None
+                if last is not None and last >= self.start:
+                    self.latest[name] = (last, item)
                 if last is not None and self.start <= last <= now and now-last < 2*NS:
                     continue
             except (OSError, KeyError, ValueError, IndexError, StopIteration, TypeError):

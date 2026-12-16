@@ -1,5 +1,7 @@
 # 四模态平台执行表（2026-12-16）
 
+R001 更新：统一工作台已通过离线检查与历史回放。下一项为新界面完整现场试采，步骤见[操作说明](../docs/FOUR_MODAL_WORKSTATION.md)。
+
 [可勾选任务与首条试采步骤](../docs/FOUR_MODALITY_CHECKLIST.md) · N1 进行中，N2 待验证。下方旧日期记录保留当时设备条件。
 
 **主目标**：[PROJECT_GOAL.yaml](../PROJECT_GOAL.yaml)。**执行依据**：[当前试验方案](./EXPERIMENT_PLAN.md)、[设备知识库](../knowledge_base/devices/README.md)、[第一次会议](../meetings/2026-11-02-kickoff/README.md)。本表记录待办，不代表已完成实验。

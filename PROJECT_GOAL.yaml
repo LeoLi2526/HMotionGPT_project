@@ -1,8 +1,9 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 24
+revision: 25
 updated_on: 2026-12-16
 source:
+  - 2026-12-16 用户要求单界面覆盖多被试分时段采集至回放，见 docs/FOUR_MODAL_WORKSTATION.md
   - 2026-12-16 T005 仅核对各路时间记录，未佩戴戒指，Nano 只拍屏幕，见 knowledge_base/devices/tabletop_2026-12-16.md
   - 2026-12-16 桌面五片按压与两组屏幕标记联调，见 knowledge_base/devices/tabletop_2026-12-16.md。未通过四路连续性检查
   - 2026-12-15 用户认可按下游任务容忍度判断同步是否足够，尚未批准任何固定毫秒门槛
@@ -56,7 +57,7 @@ data_path:
         quality_check: 自然静止 3–5 秒，检查零偏、噪声、滑移、饱和与缺口，无需规定姿势或标定动作
         spatial_alignment: 后续算法按佩戴会话处理，变换参数和结果另存，不覆盖原值。电脑主时间轴映射照常执行
       device: 自制eRing（用户提供nRF54L15/ICM45686硬件说明和BLE v2协议）
-      hardware_status: 固件 2.1.14。两次右手翻掌试采，第一轮陀螺仪触顶，第二轮未触顶。后续断连报警与重测待实现
+      hardware_status: 固件 2.1.14。两次右手翻掌试采，第一轮陀螺仪触顶，第二轮未触顶。工作台支持报警与重测，佩戴连续性和完整联调待验证
       rate_capability_status: 用户确认最高 200 Hz。新板配置 200 Hz，标称周期 5000 微秒，近距离 T008 批首时间估计约 199.94 Hz，批内样本时间按周期重建
     armband:
       signal: 前臂 8 通道 EMG
@@ -87,6 +88,7 @@ data_path:
   robot_action_supervision: 机器人自身轨迹、经验证的遥操作或经验证的跨本体映射
 
 current_phase:
+  workstation: docs/FOUR_MODAL_WORKSTATION.md
   name: 四模态数据采集平台搭建与试采
   objective: 实现前臂肌电、戒指 IMU、五指力读数与 Osmo Nano 手部视频同试次采集、可核验对齐、可回放和跨被试复用
   checklist: docs/FOUR_MODALITY_CHECKLIST.md

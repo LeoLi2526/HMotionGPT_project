@@ -6,6 +6,7 @@ import time
 import uuid
 
 import ering_protocol as protocol
+from sichiray_capture import OperatorStop
 
 
 async def paired_service(address, timeout, log):
@@ -39,6 +40,7 @@ async def paired_service(address, timeout, log):
 
 class LiveWindow:
     def __init__(self, recorder, seconds, retries):
+        self.stop = OperatorStop.from_env()
         self.recorder = recorder
         self.seconds = seconds
         self.retries = retries
@@ -59,6 +61,8 @@ class LiveWindow:
 
     def start_live(self):
         now = time.monotonic()
+        if self.stop:
+            self.stop.start()
         if self.deadline is None:
             self.deadline = now + self.seconds
         self.stage = "live"
@@ -68,7 +72,7 @@ class LiveWindow:
     def received(self, frame, mono):
         if frame["type"] == 0x13:
             self.log("device_gap", capture_id=frame["capture_id"], **frame["decoded"])
-        if frame["type"] != 0x11 or frame["flags"] & 2 or self.stage != "live":
+        if frame["type"] != 0x11 or frame["flags"] & 2 or self.stage not in ("live", "enabling"):
             return
         self.last_live = time.monotonic()
         d = frame["decoded"]
@@ -97,16 +101,43 @@ class LiveWindow:
         remaining = self.start_live()
         next_sync = time.monotonic() + 8
         while remaining > 0:
-            await link.observe(min(remaining, 1.0))
+            if self.stop and self.stop.requested():
+                break
+            await link.observe(min(remaining, self.stop.interval if self.stop else 1.0))
             if time.monotonic() - self.last_live > 4:
                 raise ConnectionError("No live IMU batches for 4 seconds")
+            if self.stop and self.stop.requested():
+                break
             if next_sync <= time.monotonic() < self.deadline - 3:
                 await link.synchronize()
                 next_sync = time.monotonic() + 8
             remaining = self.deadline - time.monotonic()
-        if self.first:
+        if self.first and not (self.stop and self.stop.triggered):
             raise ConnectionError("No live IMU batch received in this connection")
+        if self.stop:
+            self.stop.finish()
         self.stage = "closing"
+
+    async def _connect_until_stop(self, connect):
+        # Only cancel setup. Live observation owns LIVE_CONTROL off, final
+        # clock/status queries and unsubscribe, even when the stop file exists.
+        if self.stop.requested(force=True):
+            raise RuntimeError("Operator stopped before BLE discovery")
+        setup = ("discovery", "paired_service", "connect", "handshake")
+        task = asyncio.create_task(connect(self))
+        try:
+            while not task.done() and self.stage in setup:
+                if self.stop.requested():
+                    raise RuntimeError(f"Operator stopped during BLE {self.stage}")
+                await asyncio.wait({task}, timeout=self.stop.interval)
+            await task
+        finally:
+            if not task.done():
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
 
     async def run(self, connect, retry_errors):
         for attempt in range(self.retries + 1):
@@ -116,17 +147,30 @@ class LiveWindow:
             self.log("connect_attempt")
             try:
                 async with asyncio.timeout_at(self.deadline + 10 if self.deadline else None):
-                    await connect(self)
+                    if self.stop:
+                        await self._connect_until_stop(connect)
+                        if self.first:
+                            raise ConnectionError("No live IMU batch received in this connection")
+                    else:
+                        await connect(self)
                 self.log("window_closed", segments=self.segment, boundaries=self.gaps, last=self.last)
                 return
             except retry_errors as exc:
                 self.log("link_failure", stage=self.stage, error=f"{type(exc).__name__}: {exc}",
                          last=self.last, open_gap=self.stage == "live")
                 delay = min(2 ** attempt, 4)
-                if (attempt >= self.retries or self.stage == "closing" or
+                if ((self.stop and self.stop.requested(force=True)) or
+                        attempt >= self.retries or self.stage == "closing" or
                         self.deadline is not None and time.monotonic() + delay >= self.deadline):
                     raise
                 self.log("retry_scheduled", delay_s=delay)
-                await asyncio.sleep(delay)
+                if self.stop:
+                    until = time.monotonic() + delay
+                    while (remaining := until - time.monotonic()) > 0:
+                        await asyncio.sleep(min(remaining, self.stop.interval))
+                        if self.stop.requested():
+                            raise
+                else:
+                    await asyncio.sleep(delay)
                 if self.deadline is not None and time.monotonic() >= self.deadline:
                     raise

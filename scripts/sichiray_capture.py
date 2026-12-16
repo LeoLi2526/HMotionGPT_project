@@ -11,6 +11,7 @@ from collections import Counter
 from datetime import datetime, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -21,6 +22,55 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OUTPUT = PROJECT_ROOT / "data" / "sichiray"
 FRAME_BYTES = 98  # Candidate layout in the vendor document, not yet verified.
 INTEGER = re.compile(rb"[+-]?\d+")
+
+
+class OperatorStop:
+    """One worker's latched, read-only stop signal and acquisition window."""
+
+    interval = 0.05
+
+    @classmethod
+    def from_env(cls):
+        path = os.environ.get("HMOTION_STOP_FILE")
+        return cls(Path(path)) if path else None
+
+    def __init__(self, path):
+        if not path.is_absolute():
+            raise ValueError("HMOTION_STOP_FILE must be absolute")
+        self.path = path
+        self.next_check = 0
+        self.triggered = False
+        self.started = self.ended = None
+
+    def requested(self, *, force=False):
+        now = time.perf_counter_ns()
+        if not self.triggered and (force or now >= self.next_check):
+            self.triggered = self.path.is_file()
+            self.next_check = now + round(self.interval * 1e9)
+        return self.triggered
+
+    def start(self):
+        if self.started is None:
+            self.started = time.perf_counter_ns()
+
+    def finish(self):
+        if self.ended is None:
+            self.ended = time.perf_counter_ns()
+        return {"operator_stop": self.triggered,
+                "actual_seconds": (self.ended - self.started) / 1e9 if self.started is not None else 0.0}
+
+
+def has_sample(path):
+    """Apply the session decoder's minimum input criteria after closing the raw stream."""
+    import sichiray_hex
+    raw = path.read_bytes()
+    if sichiray_hex.recognized(sichiray_hex.packets(raw)):
+        return True
+    for line in raw.split(b"\n")[:-1]:
+        fields = line.split()
+        if len(fields) in (8, 9, 14) and all(INTEGER.fullmatch(v) for v in fields):
+            return True
+    return False
 
 
 def utc_now():
@@ -58,7 +108,8 @@ def safe_label(value):
     return value
 
 
-def capture(args):
+def capture(args, *, summary=None):
+    stop = OperatorStop.from_env()
     serial = require_serial()
     label = safe_label(args.label)
     if not args.port or args.seconds <= 0 or args.baud <= 0:
@@ -91,6 +142,10 @@ def capture(args):
     started = time.monotonic()
     port = None
     try:
+        if stop and stop.requested():
+            raw_path.touch()
+            chunks_path.touch()
+            raise OSError("Operator stopped before serial capture")
         # Disable control lines before opening; never send a device command.
         port = serial.serial_for_url(args.port, do_not_open=True)
         port.baudrate = args.baud
@@ -107,8 +162,13 @@ def capture(args):
         metadata["status"] = "capturing"
         write_json(metadata_path, metadata)
         with raw_path.open("wb") as raw, chunks_path.open("w", encoding="utf-8") as index:
+            if stop:
+                stop.start()
+                stop.requested(force=True)
             deadline = time.monotonic() + args.seconds
             while time.monotonic() < deadline:
+                if stop and stop.requested():
+                    break
                 available = port.in_waiting
                 data = port.read(max(1, min(available, 65536)))
                 monotonic_ns = time.perf_counter_ns()
@@ -125,8 +185,12 @@ def capture(args):
                 }) + "\n")
                 count += len(data)
                 chunks += 1
+            if stop:
+                stop.finish()
             raw.flush()
             index.flush()
+        if stop and not has_sample(raw_path):
+            raise OSError("No complete armband samples received")
         metadata["status"] = "completed"
     except KeyboardInterrupt:
         metadata["status"] = "interrupted"
@@ -136,7 +200,18 @@ def capture(args):
         print(metadata["error"], file=sys.stderr)
     finally:
         if port is not None and port.is_open:
-            port.close()
+            try:
+                port.close()
+            except (OSError, serial.SerialException) as exc:
+                if not stop:
+                    raise
+                metadata["status"] = "error"
+                metadata.setdefault("error", f"{type(exc).__name__}: {exc}")
+        if stop:
+            metadata.update(stop.finish())
+            if chunks_path.is_file():
+                with chunks_path.open("rb") as stream:
+                    metadata["receive_chunks_sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()
         metadata.update({
             "capture_ended_utc": utc_now(),
             "elapsed_seconds": round(time.monotonic() - started, 3),
@@ -145,6 +220,9 @@ def capture(args):
             "serial_raw_sha256": digest.hexdigest() if raw_path.exists() else None,
         })
         write_json(metadata_path, metadata)
+        if stop and summary is not None:
+            summary.update(operator_stop=metadata["operator_stop"], actual_seconds=metadata["actual_seconds"],
+                           error=metadata.get("error"))
     print(f"Session: {session}")
     print(f"Status: {metadata['status']}; bytes: {count}; chunks: {chunks}")
     if count == 0:

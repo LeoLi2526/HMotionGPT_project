@@ -186,6 +186,7 @@ def capture(args):
     write_new_json(directory / "request.json", request)
     error = None
     code = 1
+    summary = {}
     # All serial handling stays in the existing capture module, including close-on-error.
     with (directory / "stdout.log").open("x", encoding="utf-8") as out, \
             (directory / "stderr.log").open("x", encoding="utf-8") as err:
@@ -193,12 +194,14 @@ def capture(args):
             try:
                 code = sichiray_capture.capture(argparse.Namespace(
                     port=args.port, baud=args.baud, seconds=args.seconds,
-                    label="episode", output_root=directory / "source"))
+                    label="episode", output_root=directory / "source"), summary=summary)
             except (Exception, SystemExit, KeyboardInterrupt) as exc:
                 error = f"{type(exc).__name__}: {exc}"
                 print(error, file=sys.stderr)
     result = {"schema_version": 1, "capture_id": capture_id, "capture": str(directory),
               "exit_code": code, "ended": stamp(), "error": error}
+    if error is None:
+        result.update(summary)
     write_new_json(directory / "result.json", result)
     return result
 
@@ -236,6 +239,11 @@ def load_chunks(path, raw_size):
     return chunks
 
 
+def verify_chunks(path, metadata):
+    if metadata.get("receive_chunks_sha256") and sha256(path) != metadata["receive_chunks_sha256"]:
+        raise ValueError("Receipt index SHA-256 mismatch")
+
+
 def derive(args):
     episode = require_episode(args.episode)
     source, metadata, result = capture_source(episode, args.capture_id)
@@ -244,6 +252,7 @@ def derive(args):
     raw_hash = sha256(raw_path)
     if raw_hash != metadata.get("serial_raw_sha256"):
         raise ValueError("Raw SHA-256 mismatch with capture metadata")
+    verify_chunks(chunk_path, metadata)
     chunks = load_chunks(chunk_path, raw_path.stat().st_size)
     starts = [chunk["offset"] for chunk in chunks]
     directory = episode / "derived" / identifier(args.derive_id)
@@ -462,6 +471,7 @@ def status(args):
                 size = raw.stat().st_size
                 if sha256(raw) != metadata.get("serial_raw_sha256"):
                     raise ValueError("raw SHA-256 mismatch")
+                verify_chunks(source / "receive_chunks.jsonl", metadata)
                 chunks = load_chunks(source / "receive_chunks.jsonl", size)
                 item.update({"raw_verified": True, "raw_bytes": size, "receive_chunks": len(chunks)})
                 present["armband"] |= size > 0

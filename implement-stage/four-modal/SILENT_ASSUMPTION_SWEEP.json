@@ -1,0 +1,25 @@
+{
+  "route": "codex native",
+  "requested_effort": "xhigh",
+  "reported_family": "GPT-6 Codex",
+  "review_independence": "same-family",
+  "acceptance_status": "provisional",
+  "sweeps": [
+    {
+      "verdict": "REQUEST CHANGES",
+      "semantic": 5,
+      "interface": 3,
+      "stale": 3,
+      "ledger": "A09-A16; adjusted A05,A07,A08",
+      "changes": "Pressure order, marker digest, trial selection, saved gaps, receive index checks"
+    },
+    {
+      "verdict": "BLOCK",
+      "semantic": 3,
+      "interface": 3,
+      "stale": 1,
+      "ledger": "A17-A22",
+      "changes": "After sweep, required clock provenance and made first-trigger alarms persistent. Focused tests and full suite passed. No further independent review."
+    }
+  ]
+}
