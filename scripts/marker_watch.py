@@ -30,7 +30,10 @@ def live_pressure(row):
     if row.get('register') != 9 or 'error' in row:
         return False
     raw = bytes.fromhex(row['response_hex'])
-    pressure_capture.decode(raw, raw[0], 9)
+    bank = pressure_capture.AD_FIVE if len(raw) == 15 else pressure_capture.AD
+    if row.get('request_hex') != pressure_capture.request(raw[0], bank).hex():
+        return False
+    pressure_capture.decode(raw, raw[0], bank[1])
     return True
 
 

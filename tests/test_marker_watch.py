@@ -35,7 +35,7 @@ class WatchTest(unittest.TestCase):
             ('ring_captures/dual01/raw_frames.jsonl', {'host_monotonic_ns': mw.NS, 'raw_hex': '01'}),
             ('ring_captures/dual01/events.jsonl', {'kind': 'connected'}),
             ('pressure_captures/P001/transactions.jsonl',
-             {'register': 9, 'host_monotonic_ns': mw.NS,
+             {'register': 9, 'host_monotonic_ns': mw.NS, 'request_hex': '01030009000955ce',
               'response_hex': '010312286d58b52279736a7fbb5a894a8f45aa37a80323'})]:
             p = self.ep/path
             p.parent.mkdir(parents=True, exist_ok=True)

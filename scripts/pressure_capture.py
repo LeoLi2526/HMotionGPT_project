@@ -14,6 +14,12 @@ from sichiray_capture import OperatorStop
 RATE_HZ = {0: 10, 1: 50, 2: 100, 3: 200, 4: 500, 5: 1000}
 CONFIG = (18, 5)
 AD = (9, 9)  # Full bank per manual p.9. Only enabled channels may be meaningful.
+AD_FIVE = (9, 5)  # CH1-5, verified on the five-channel configuration.
+
+
+def ad_header(count):
+    return ["index", "request_monotonic_ns", "host_monotonic_ns", "host_utc_ns",
+            "round_trip_ns", *[f"ad_ch{i}" for i in range(1, count + 1)]]
 
 
 def crc(data):
@@ -26,7 +32,7 @@ def crc(data):
 
 
 def request(address, bank):
-    if not 1 <= address <= 247 or bank not in (CONFIG, AD):
+    if not 1 <= address <= 247 or bank not in (CONFIG, AD, AD_FIVE):
         raise ValueError("Unsupported address or register range")
     data = struct.pack(">BBHH", address, 3, *bank)
     return data + crc(data)
@@ -100,14 +106,15 @@ def record(out, connect, address, seconds, poll_hz):
     with raw_path.open("x", encoding="utf8") as raw, (out / "ad.csv").open(
             "x", newline="", encoding="utf8") as stream:
         rows = csv.writer(stream)
-        rows.writerow(["index", "request_monotonic_ns", "host_monotonic_ns", "host_utc_ns",
-                       "round_trip_ns", *[f"ad_ch{i}" for i in range(1, 10)]])
         try:
             if stop and stop.requested():
                 raise ValueError("Operator stopped before pressure capture")
             with connect() as link:
                 _, config = exchange(link, raw, address, CONFIG, 0)
                 report["settings"] = settings(config, address)
+                bank = AD_FIVE if report["settings"]["enabled_channels"] == 5 else AD
+                report["ad_register_count"] = bank[1]
+                rows.writerow(ad_header(bank[1]))
                 if stop:
                     stop.start()
                     stop.requested(force=True)
@@ -129,7 +136,7 @@ def record(out, connect, address, seconds, poll_hz):
                     missed = (now - due) // period
                     skipped += missed
                     due += (missed + 1) * period
-                    event, values = exchange(link, raw, address, AD, n + 1)
+                    event, values = exchange(link, raw, address, bank, n + 1)
                     received = event["host_monotonic_ns"]
                     sent = event["request_monotonic_ns"]
                     rows.writerow([n + 1, sent, received, event["host_utc_ns"], received - sent, *values])
@@ -167,14 +174,19 @@ def verify_capture(out):
     if report["complete"] is not True:
         raise ValueError(report.get("error", "incomplete"))
     address = report["address"]
+    # Legacy recordings read all nine registers even with five enabled.
+    ad_bank = (9, report.get("ad_register_count", 9))
+    if ad_bank not in (AD, AD_FIVE) or (ad_bank == AD_FIVE and report["settings"]["enabled_channels"] != 5):
+        raise ValueError("AD width mismatch")
     count = 0
     last = None
     with raw_path.open(encoding="utf8") as raw, ad_path.open(encoding="utf8", newline="") as csv_in:
         rows = csv.reader(csv_in)
-        next(rows, None)
+        if next(rows, None) != ad_header(ad_bank[1]):
+            raise ValueError("AD header mismatch")
         for index, line in enumerate(raw):
             event = json.loads(line)
-            bank = AD if index else CONFIG
+            bank = ad_bank if index else CONFIG
             if event["index"] != index or event["request_hex"] != request(address, bank).hex():
                 raise ValueError("unexpected pressure request")
             values = decode(bytes.fromhex(event["response_hex"]), address, bank[1])

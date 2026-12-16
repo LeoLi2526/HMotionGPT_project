@@ -4,7 +4,8 @@
 
 ## 当前目标与阶段
 
-- [目标入口](./PROJECT_GOAL.yaml)已更新为第 25 版，当前交付为四模态手部动作采集平台。按[可勾选清单](docs/FOUR_MODALITY_CHECKLIST.md)执行。
+- [目标入口](./PROJECT_GOAL.yaml)已更新为第 26 版，当前交付为四模态手部动作采集平台。按[可勾选清单](docs/FOUR_MODALITY_CHECKLIST.md)执行。
+- 2026-12-16 [压力板](knowledge_base/devices/pressure_2026-12-15.md)已改五路并复读。新采集按五路配置只取 CH1–5，旧九路记录可回放。板载时钟读到秒，未对时，AD 仍标接收时间。九路和五路短测均约 52 次前五路向量变化/秒。另已[复查臂环原版记录功能](docs/SICHIRAY_CAPTURE.md)，GUI 时间列与设备计数分开使用。208 项测试通过。
 - [统一工作台](docs/FOUR_MODAL_WORKSTATION.md)入口为 start_four_modal.cmd。207 项本机测试通过。T005 已在新界面只读回放，临时目录重导入复现原结果。新界面三路同时开停、报警、录像与重测尚未一起实机验收。下一步用独立工程试次完成该流程，避免将旧采集记录当成新界面验证。保留旧 CLI 单独排查。
 - [T005 分路时间核对](knowledge_base/devices/tabletop_2026-12-16.md)为未戴戒指的手持晃动测试，Nano 只拍屏幕，独立于 T004。四路都有时间记录，已实机触发戒指接收报警。戒指有重连缺口。分享文件 3,332 帧中有 2,013 帧获得电脑屏幕时间估计，不能用这轮评估手部同步精度。本机试次 time_review/index.html 汇总分路时间表。
 - [桌面联调](knowledge_base/devices/tabletop_2026-12-16.md)实测 FC03 读回 200 Hz 档，CH1–5 分别响应。实际寄存器变化约 53 次/秒。T004 有两组屏幕事件，待配对 Nano 原片。戒指报缺口，臂环有中断，记录提前结束。保留为工程检查，禁止四路连续使用。下轮用[带监测的标记窗口](docs/NANO_SYNC.md)，先给薄片编号。报警功能待实机验证。

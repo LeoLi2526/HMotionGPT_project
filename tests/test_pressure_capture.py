@@ -18,7 +18,7 @@ EXAMPLE = bytes.fromhex("01 03 12 28 6D 58 B5 22 79 73 6A 7F BB 5A 89 4A 8F 45 A
 
 
 class Link:
-    def __init__(self, channels=5, reply=EXAMPLE):
+    def __init__(self, channels=9, reply=EXAMPLE):
         data = struct.pack(">BBB5H", 1, 3, 10, 1, 8, channels, 3, 0)
         self.config = data + board.crc(data)
         self.reply = reply
@@ -90,6 +90,19 @@ class PressureTests(unittest.TestCase):
         (self.out / "report.json").write_text(json.dumps(report), encoding="utf8")
         with self.assertRaisesRegex(ValueError, "replay mismatch"):
             board.verify_capture(self.out)
+
+    def test_five_channels_and_watchdog(self):
+        import marker_watch
+        link = Link(channels=5, reply=bytes.fromhex("01030a000400050006000000110b7a"))
+        report = self.capture(link)
+        self.assertEqual(report["ad_register_count"], 5)
+        self.assertEqual(link.sent[1:], [bytes.fromhex("01030009000555cb")] * 3)
+        self.assertTrue(board.verify_capture(self.out)["raw_verified"])
+        self.assertTrue((self.out / "ad.csv").read_text().splitlines()[0].endswith("ad_ch5"))
+        row = json.loads((self.out / "transactions.jsonl").read_text().splitlines()[1])
+        self.assertTrue(marker_watch.live_pressure(row))
+        row["request_hex"] = board.request(1, board.AD).hex()
+        self.assertFalse(marker_watch.live_pressure(row))
 
     def test_inactive_channels_and_legacy(self):
         self.assertNotIn("fingertip_force", self.status()["modality_present"])

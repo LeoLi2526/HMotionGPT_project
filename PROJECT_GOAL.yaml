@@ -1,8 +1,9 @@
 # 项目目标的唯一参数入口。重大方向变更先改此文件，再同步下游方案。
 schema_version: 1
-revision: 25
+revision: 26
 updated_on: 2026-12-16
 source:
+  - 2026-12-16 用户指定压力板只启用 CH1–CH5，设置和五寄存器读取已实测，见 knowledge_base/devices/pressure_2026-12-15.md
   - 2026-12-16 用户要求单界面覆盖多被试分时段采集至回放，见 docs/FOUR_MODAL_WORKSTATION.md
   - 2026-12-16 T005 仅核对各路时间记录，未佩戴戒指，Nano 只拍屏幕，见 knowledge_base/devices/tabletop_2026-12-16.md
   - 2026-12-16 桌面五片按压与两组屏幕标记联调，见 knowledge_base/devices/tabletop_2026-12-16.md。未通过四路连续性检查
@@ -68,7 +69,7 @@ data_path:
     fingertip_force:
       signal: 五通道薄膜传感器原始读数，计划逐指采集接触力
       rate_capability_status: 读回 200 Hz 档，电脑约 200 次完整答帧每秒，按压时九路寄存器向量约 53 次变化每秒。逐通道独立更新率和通道间时差未知
-      hardware_status: CMCU-05B 兼容 FC03 只读轮询已验证。九路启用，桌面按压 CH1–CH5 有响应。实物版本、片位与手指映射待核对
+      hardware_status: CMCU-05B 兼容板已从九路改为五路并回读确认。五路配置下仅轮询 CH1–CH5。实物版本、片位与手指映射待核对
       calibration: 逐片定标并独立复核后方可报告牛顿值；此前仅记录原值与相对变化
       reference: knowledge_base/devices/pressure_2026-12-15.md
     camera:
