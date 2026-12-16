@@ -19,7 +19,7 @@ BG, INK, TEAL, MUTED = "#f1f5f9", "#142d41", "#087f75", "#50687b"
 FONT = "Microsoft YaHei UI"
 BAD_DATA = (OSError, ValueError, KeyError, TypeError, IndexError, csv.Error)
 SOURCES = {
-    "emg": ("前臂肌电  ·  原始字节", "derived/dual01/rows.csv",
+    "emg": ("前臂肌电  ·  原始读数", "derived/dual01/rows.csv",
             "host_receive_completion_monotonic_ns", [f"value_{i}" for i in range(1, 9)]),
     "ring": ("戒指 IMU  ·  原始计数", "ring_derived/dual01/imu.csv",
              "host_monotonic_ns", [f"{a}_raw" for a in ("ax", "ay", "az", "gx", "gy", "gz")]),
@@ -79,6 +79,21 @@ def _mapped(folder, name, origin, keys, stop):
     return times
 
 
+def _display_gap(times, ascii_receipts=False):
+    """A drawing threshold only. Never resample or change the receipt times."""
+    steps = [b-a for a, b in zip(times, times[1:]) if b > a]
+    if not steps:
+        return 0
+    gap = int(2.5 * median(steps))
+    if ascii_receipts and len(times) >= 7:
+        # Text lines often arrive in pairs (e.g. 3,27,3,27 ms). A median
+        # of individual steps can be dominated by the fast half. Measure
+        # the pair span as well, without bridging explicit stream breaks.
+        spans = [b-a for a, b in zip(times, times[2:]) if b > a]
+        gap = max(gap, int(1.5 * median(spans)))
+    return gap
+
+
 def _track(root, name, origin, stop):
     _, path, timestamp, columns = SOURCES[name]
     labels = ()
@@ -103,6 +118,7 @@ def _track(root, name, origin, stop):
         raise ValueError("incompatible receipt clock")
     times, rows, keys, breaks = [], [], [], set()
     previous = None
+    ascii_receipts = name == "emg"
     with (root / path).open(encoding="utf-8-sig", newline="") as f:
         for i, row in enumerate(csv.DictReader(f)):
             if stop.is_set():
@@ -112,6 +128,7 @@ def _track(root, name, origin, stop):
                 raise ValueError("clock regression")
             if name == "emg":
                 keys.append(row.get("row_index"))
+                ascii_receipts &= row.get("column_count") == "8" and not row.get("packet_tick")
                 segment = row.get("clock_segment")
             elif name == "ring":
                 keys.append((row.get("receipt_index"), row.get("sample_index")))
@@ -134,12 +151,14 @@ def _track(root, name, origin, stop):
     if origin is not None and keys and (folder / f"{name}.csv").is_file():
         try:
             times = _mapped(folder, name, origin, keys, stop)
+            ascii_receipts = False
             source = "电脑包时估计 + 包内标称时间" if name == "emg" else "电脑时间估计"
         except BAD_DATA:
             source += "（映射无效）"
     # Display heuristic only. Keep coincident batch receipts at exactly the same x.
-    steps = [b-a for a, b in zip(times, times[1:]) if b > a]
-    gap = int(2.5 * median(steps)) if steps else 0
+    gap = _display_gap(times, ascii_receipts)
+    if ascii_receipts:
+        source = "八列文本 · " + source
     breaks.update(i for i in range(1, len(times)) if times[i]-times[i-1] > gap)
     return Track(times, rows, breaks, source, gap, labels)
 

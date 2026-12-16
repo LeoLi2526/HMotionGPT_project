@@ -772,7 +772,7 @@ class App:
                 lines.append("视频仅独立播放   " + mapping.get("reason", "未配对"))
             else:
                 lines.append("等待本试次 Nano 视频")
-            issues = result.get("quality_issues", [])
+            issues = fs.review_messages(ep, result.get("quality_issues", []))
             if trial_state(ep) == "需复核":
                 alarm = fs.read(ep / "markers.alarm.json")
                 lines.append("⚠  需复核或重测   " + alarm.get("reason", "采集存在异常"))
@@ -782,7 +782,10 @@ class App:
             if meta.get("notes"):
                 lines.append("备注   " + meta["notes"])
             if issues:
-                lines.append("检查记录\n" + "\n".join(str(i) for i in issues))
+                overlap = "receive overlap below 80 percent of requested duration"
+                lines.append("检查记录\n" + "\n".join(
+                    "臂环与戒指共同接收时长不足本次记录的 80%" if i == overlap else str(i)
+                    for i in issues))
         self.details.config(state="normal")
         self.details.delete("1.0", "end")
         self.details.insert("end", "\n".join(lines) or "没有匹配记录。可以登记新被试。")

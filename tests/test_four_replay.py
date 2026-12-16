@@ -75,6 +75,21 @@ class Fixtures(unittest.TestCase):
 
 
 class DataTests(Fixtures):
+    def test_paired_ascii_receipts_keep_times_and_real_breaks(self):
+        _, path, clock, columns = replay.SOURCES["emg"]
+        data = ["row_index,column_count,clock_segment," + clock + "," + ",".join(columns)]
+        ms = [0, 3, 30, 33, 60, 63, 90, 93, 120, 123, 300, 303, 330, 333]
+        for i, t in enumerate(ms):
+            data.append(f"{i},8,{int(i>=12)},{ORIGIN+t*1000000}," + ",".join([str(i)]*8))
+        self.put(path, "\n".join(data))
+        track = self.read()[0]["emg"]
+        self.assertEqual(track.times, [t*1000000 for t in ms])
+        self.assertEqual(track.breaks, {10, 12})
+        self.assertEqual(track.current(20000000), (1,)*8)
+        self.assertIsNone(track.current(180000000))
+        self.assertIsNone(track.current(315000000))
+        self.assertEqual(replay._display_gap(track.times), 7500000)
+
     def test_unknown_origin_or_clock_cannot_share_axis(self):
         self.signals()
         self.put("ring_captures/dual01/capture.json", {})

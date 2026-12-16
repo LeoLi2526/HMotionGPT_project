@@ -1,6 +1,8 @@
 """On-disk participant registry, concurrent acquisition and append-only camera import."""
 
 import asyncio
+import csv
+from functools import lru_cache
 from contextlib import contextmanager
 from datetime import datetime
 import os
@@ -17,12 +19,28 @@ import ering_capture
 import experiment_session as session
 import marker_watch
 import nano_sync
+import pressure_capture
 
 ROOT = session.DEFAULT_ROOT
 SCRIPTS = Path(__file__).resolve().parent
 NAMES = ("臂环", "戒指", "压力")
 USB = {"臂环": "1A86:7523", "压力": "34BF:FF02"}
 write = session.write_new_json
+
+
+def _capture_versions():
+    # The UI imports these once. New workers load them from disk on every trial.
+    return tuple(session.sha256(SCRIPTS / (name + ".py")) for name in (
+        "four_session", "four_modal", "marker_watch", "pressure_capture",
+        "dual_capture", "experiment_session", "sichiray_capture", "ering_capture"))
+
+
+_LOADED = _capture_versions()
+
+
+def check_versions():
+    if _capture_versions() != _LOADED:
+        raise ValueError("采集程序已更新。请关闭工作台后重新打开，避免监测与录制版本不一致。")
 
 
 def read(path):
@@ -114,6 +132,30 @@ def camera_clock_ok(ep, report):
         return False
 
 
+@lru_cache(maxsize=8)
+def _rechecked_frames(folder, fingerprint):
+    return pressure_capture.verify_capture(folder)["valid_ad_replies"]
+
+
+def review_messages(ep, issues):
+    """Recheck only a legacy five-register rejection, never edit saved QC."""
+    failure = "压力原始记录未通过校验"
+    messages = list(issues)
+    if failure not in messages:
+        return messages
+    folder = ep / "pressure_captures/P001"
+    if read(folder / "report.json").get("ad_register_count") != 5:
+        return messages
+    try:
+        files = [folder / name for name in ("report.json", "transactions.jsonl", "ad.csv")]
+        fingerprint = tuple((p.stat().st_mtime_ns, p.stat().st_size) for p in files)
+        count = _rechecked_frames(folder, fingerprint)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, csv.Error):
+        return messages
+    messages[messages.index(failure)] = f"五路压力重新校验通过（{count} 帧），已保留原校验记录。"
+    return messages
+
+
 def pressure_issues(ep):
     report = read(ep / "pressure_captures/P001/report.json")
     channels = read(ep / "workstation.json").get("finger_channels") or [1, 2, 3, 4, 5]
@@ -203,6 +245,7 @@ def exclusive(root):
 
 
 def prepare(root, f):
+    check_versions()
     args = SimpleNamespace(**f, root=root)
     if args.ring_mount == "unworn":
         args.notes = "未佩戴戒指。" + args.notes

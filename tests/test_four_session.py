@@ -35,6 +35,26 @@ def form():
 
 
 class Sessions(unittest.TestCase):
+    def test_changed_worker_does_not_create_trial(self):
+        with patch.object(mod, "_capture_versions", return_value=("new",)):
+            with self.assertRaisesRegex(ValueError, "已更新"):
+                mod.prepare(self.root, dict(self.f, trial="T002"))
+        self.assertFalse((self.ep.parent/"T002").exists())
+
+    def test_review_preserves_failures_and_checks_current_five_channel_data(self):
+        from test_pressure_capture import Link
+        folder = self.ep / "pressure_captures/P001"
+        link = Link(channels=5, reply=bytes.fromhex("01030a000400050006000000110b7a"))
+        mod.pressure_capture.record(folder, lambda: link, 1, 0.015, 200)
+        issues = ["other", "压力原始记录未通过校验"]
+        revised = mod.review_messages(self.ep, issues)
+        self.assertEqual(revised[0], "other")
+        self.assertIn("重新校验通过", revised[1])
+        self.assertEqual(issues[1], "压力原始记录未通过校验")
+        with (folder/"ad.csv").open("a") as f:
+            f.write("corruption\n")
+        self.assertEqual(mod.review_messages(self.ep, issues), issues)
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
